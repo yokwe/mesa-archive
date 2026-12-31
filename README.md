@@ -1,6 +1,8 @@
 # mesa-archive
 Personal copy of mesa related files
 
+Some text file (mesa, config, cm, df and bootmesa) in Source/AMesa and Source/APilot was modified for github browsing.
+
 * Data/AMesa.taz  
   Complete file set of AMesa/14 and 15 with original file time stamp  
 
