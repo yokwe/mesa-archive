@@ -1,1 +1,290 @@
--- Copyright (C) 1987  by Xerox Corporation. All rights reserved.---- File: DiagFlTapeCmdDesImpl.mesa-- Edited by: PJT 11-Mar-87 16:21:55--  DIRECTORY DiagFlTapeCmdDes	USING	[CommandRecord, Command], DiagFlTapeCmdDrive	USING	[EndLoop, NoOp, SetEndOfFile,				 StartLoop, TimeDelay], DiagFlTapeCmds		USING	[ResetController, ClearDiskChange, Retention,				-- Recalibrate, SetStream, Seek,				 NoOp, ReadID, ReadSector, WriteSector,				 WriteDelSector, FormatTrack--, ReadTrack--], DiagFlTapeDisplay	USING	[LastReadStatus, LastReadID,				 ReadData, WriteData--, DisplayContext--], DiagFlTapeLog		USING	[ClearLog, LogErrors, StopLoggingErrors,				 ClearTrace, TraceCommands, StopTracingCommands,				 DisplayErrorLog, DisplayTrace], DiagFlTapeMkIOCmd	USING	[mkIOCmd]; 				  DiagFlTapeCmdDesImpl: PROGRAM      IMPORTS	DiagFlTapeCmdDrive,	DiagFlTapeCmds,	DiagFlTapeDisplay,	DiagFlTapeLog,	DiagFlTapeMkIOCmd     EXPORTS	DiagFlTapeCmdDes = BEGIN     OPEN	DiagFlTapeMkIOCmd;  -- describes each individual command and its requirements CmdDescriptArray: PUBLIC LONG DESCRIPTOR FOR ARRAY  DiagFlTapeCmdDes.Command OF 		 DiagFlTapeCmdDes.CommandRecord ¨ DESCRIPTOR[FlTapeCmdArray]; FlTapeCmdArray: ARRAY DiagFlTapeCmdDes.Command OF DiagFlTapeCmdDes.CommandRecord; --00. noOpertn FlTapeCmdArray[noOpertn].cmdProc	¨DiagFlTapeCmdDrive.NoOp; -- clearLog FlTapeCmdArray[clearLog].commandName	¨mkIOCmd[clearLog]; FlTapeCmdArray[clearLog].explanation	¨mkIOCmd[clearLogExpl]; FlTapeCmdArray[clearLog].cmdProc	¨DiagFlTapeLog.ClearLog;  -- startLog FlTapeCmdArray[startLog].setLogging	¨TRUE; FlTapeCmdArray[startLog].commandName	¨mkIOCmd[startLogging]; FlTapeCmdArray[startLog].explanation	¨mkIOCmd[startLoggingExpl]; FlTapeCmdArray[startLog].cmdProc	¨DiagFlTapeLog.LogErrors;  -- stopLog FlTapeCmdArray[stopLog].resetLogging	¨TRUE; FlTapeCmdArray[stopLog].commandName	¨mkIOCmd[stopLogging]; FlTapeCmdArray[stopLog].explanation	¨mkIOCmd[stopLoggingExpl]; FlTapeCmdArray[stopLog].cmdProc	¨DiagFlTapeLog.StopLoggingErrors;  -- clrTrace FlTapeCmdArray[clrTrace].commandName	¨mkIOCmd[clearTrace]; FlTapeCmdArray[clrTrace].explanation	¨mkIOCmd[clearTraceExpl]; FlTapeCmdArray[clrTrace].cmdProc	¨DiagFlTapeLog.ClearTrace;  -- strTrace FlTapeCmdArray[strTrace].setTracing	¨TRUE; FlTapeCmdArray[strTrace].commandName	¨mkIOCmd[startTrace]; FlTapeCmdArray[strTrace].explanation	¨mkIOCmd[startTraceExpl]; FlTapeCmdArray[strTrace].cmdProc	¨DiagFlTapeLog.TraceCommands;	  -- stpTrace FlTapeCmdArray[stpTrace].resetTracing	¨TRUE; FlTapeCmdArray[stpTrace].commandName	¨mkIOCmd[stopTrace]; FlTapeCmdArray[stpTrace].explanation	¨mkIOCmd[stopTraceExpl]; FlTapeCmdArray[stpTrace].cmdProc	¨DiagFlTapeLog.StopTracingCommands;	 -- strtLoop FlTapeCmdArray[strtLoop].needParam	¨TRUE; FlTapeCmdArray[strtLoop].setLooping	¨TRUE; FlTapeCmdArray[strtLoop].needLoopCount	¨TRUE; FlTapeCmdArray[strtLoop].commandName	¨mkIOCmd[startLoop]; FlTapeCmdArray[strtLoop].explanation	¨mkIOCmd[startLoopExpl]; FlTapeCmdArray[strtLoop].cmdProc	¨DiagFlTapeCmdDrive.StartLoop;	 -- endLoop FlTapeCmdArray[endLoop].resetLooping	¨TRUE; FlTapeCmdArray[endLoop].commandName	¨mkIOCmd[endLoop]; FlTapeCmdArray[endLoop].explanation	¨mkIOCmd[endLoopExpl]; FlTapeCmdArray[endLoop].cmdProc	¨DiagFlTapeCmdDrive.EndLoop;	 -- timDelay FlTapeCmdArray[timDelay].needParam	¨TRUE; FlTapeCmdArray[timDelay].needDelay	¨TRUE; FlTapeCmdArray[timDelay].commandName	¨mkIOCmd[timeDelay]; FlTapeCmdArray[timDelay].explanation	¨mkIOCmd[timeDelayExpl]; FlTapeCmdArray[timDelay].cmdProc	¨DiagFlTapeCmdDrive.TimeDelay; -- displLog FlTapeCmdArray[displLog].commandName	¨mkIOCmd[displayLog]; FlTapeCmdArray[displLog].explanation	¨mkIOCmd[displayLogExpl]; FlTapeCmdArray[displLog].cmdProc	¨DiagFlTapeLog.DisplayErrorLog; -- disTrace FlTapeCmdArray[disTrace].commandName	¨mkIOCmd[displayTrace]; FlTapeCmdArray[disTrace].explanation	¨mkIOCmd[displayTraceExpl]; FlTapeCmdArray[disTrace].cmdProc	¨DiagFlTapeLog.DisplayTrace;	 -- displSts FlTapeCmdArray[displSts].commandName	¨mkIOCmd[displayStatus]; FlTapeCmdArray[displSts].explanation	¨mkIOCmd[displayStatusExpl]; FlTapeCmdArray[displSts].cmdProc	¨DiagFlTapeDisplay.LastReadStatus; -- displID FlTapeCmdArray[displID].commandName	¨mkIOCmd[displayID]; FlTapeCmdArray[displID].explanation	¨mkIOCmd[displayIDExpl]; FlTapeCmdArray[displID].cmdProc	¨DiagFlTapeDisplay.LastReadID; -- displRDt FlTapeCmdArray[displRDt].commandName	¨mkIOCmd[displayRdData]; FlTapeCmdArray[displRDt].explanation	¨mkIOCmd[displayRdDataExpl]; FlTapeCmdArray[displRDt].cmdProc	¨DiagFlTapeDisplay.ReadData; -- displWDt FlTapeCmdArray[displWDt].commandName	¨mkIOCmd[displayWrData]; FlTapeCmdArray[displWDt].explanation	¨mkIOCmd[displayWrDataExpl]; FlTapeCmdArray[displWDt].cmdProc	¨DiagFlTapeDisplay.WriteData; -- rstContl FlTapeCmdArray[rstContl].isIOCmd	¨TRUE; FlTapeCmdArray[rstContl].needsLogging	¨TRUE; FlTapeCmdArray[rstContl].commandName	¨mkIOCmd[resetCont]; FlTapeCmdArray[rstContl].explanation	¨mkIOCmd[resetContExpl]; FlTapeCmdArray[rstContl].cmdProc	¨DiagFlTapeCmds.ResetController; -- clrDkChn FlTapeCmdArray[clrDkChn].isIOCmd	¨TRUE; FlTapeCmdArray[clrDkChn].needsLogging	¨TRUE; FlTapeCmdArray[clrDkChn].commandName	¨mkIOCmd[clearDiskChange]; FlTapeCmdArray[clrDkChn].explanation	¨mkIOCmd[clearDiskChangeExpl]; FlTapeCmdArray[clrDkChn].cmdProc	¨DiagFlTapeCmds.ClearDiskChange;<< -- recal FlTapeCmdArray[recal].isIOCmd		¨TRUE; FlTapeCmdArray[recal].needsLogging	¨TRUE; FlTapeCmdArray[recal].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[recal].commandName	¨mkIOCmd[recalibrate]; FlTapeCmdArray[recal].explanation	¨mkIOCmd[recalibrateExpl]; FlTapeCmdArray[recal].cmdProc		¨DiagFlTapeCmds.Recalibrate; >><< -- seek FlTapeCmdArray[seek].isIOCmd		¨TRUE; FlTapeCmdArray[seek].needVrfyHdr	¨TRUE; FlTapeCmdArray[seek].needsLogging	¨TRUE; FlTapeCmdArray[seek].needParam		¨TRUE; FlTapeCmdArray[seek].needTrack		¨TRUE; FlTapeCmdArray[seek].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[seek].commandName	¨mkIOCmd[seek]; FlTapeCmdArray[seek].explanation	¨mkIOCmd[seekExpl]; FlTapeCmdArray[seek].cmdProc		¨DiagFlTapeCmds.Seek; >> -- retntn FlTapeCmdArray[retntn].isIOCmd		¨TRUE; FlTapeCmdArray[retntn].needsLogging	¨TRUE; FlTapeCmdArray[retntn].needParam	¨TRUE; FlTapeCmdArray[retntn].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[retntn].commandName	¨mkIOCmd[retention]; FlTapeCmdArray[retntn].explanation	¨mkIOCmd[retentionExpl]; FlTapeCmdArray[retntn].cmdProc		¨DiagFlTapeCmds.Retention; -- noOp FlTapeCmdArray[noOp].isIOCmd		¨TRUE; FlTapeCmdArray[noOp].needsLogging	¨TRUE; FlTapeCmdArray[noOp].needParam		¨TRUE; FlTapeCmdArray[noOp].needTrack		¨TRUE; FlTapeCmdArray[noOp].needTryCount	¨TRUE; FlTapeCmdArray[noOp].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[noOp].commandName	¨mkIOCmd[noOp]; FlTapeCmdArray[noOp].explanation	¨mkIOCmd[noOpExpl]; FlTapeCmdArray[noOp].cmdProc		¨DiagFlTapeCmds.NoOp; -- readID FlTapeCmdArray[readID].isIOCmd		¨TRUE; FlTapeCmdArray[readID].needsLogging	¨TRUE; FlTapeCmdArray[readID].needParam	¨TRUE; FlTapeCmdArray[readID].needTrack	¨TRUE; FlTapeCmdArray[readID].need0sInRdBuff	¨TRUE; FlTapeCmdArray[readID].needTryCount	¨TRUE; FlTapeCmdArray[readID].xfersData	¨TRUE; FlTapeCmdArray[readID].rtrnsParam	¨TRUE; FlTapeCmdArray[readID].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[readID].commandName	¨mkIOCmd[readID]; FlTapeCmdArray[readID].explanation	¨mkIOCmd[readIDExpl]; FlTapeCmdArray[readID].cmdProc		¨DiagFlTapeCmds.ReadID; -- rdSector FlTapeCmdArray[rdSector].isIOCmd	¨TRUE; FlTapeCmdArray[rdSector].fastRunning	¨TRUE; FlTapeCmdArray[rdSector].needsLogging	¨TRUE; FlTapeCmdArray[rdSector].needParam	¨TRUE; FlTapeCmdArray[rdSector].needTrack	¨TRUE; FlTapeCmdArray[rdSector].needSector	¨TRUE; FlTapeCmdArray[rdSector].needSectorCnt	¨TRUE; FlTapeCmdArray[rdSector].need0sInRdBuff¨TRUE; FlTapeCmdArray[rdSector].needTryCount	¨TRUE; FlTapeCmdArray[rdSector].needUse1Buff	¨TRUE; FlTapeCmdArray[rdSector].needVrfyData	¨TRUE; FlTapeCmdArray[rdSector].xfersData	¨TRUE; FlTapeCmdArray[rdSector].rtrnsParam	¨TRUE; FlTapeCmdArray[rdSector].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[rdSector].commandName	¨mkIOCmd[readSector]; FlTapeCmdArray[rdSector].explanation	¨mkIOCmd[readSectorExpl]; FlTapeCmdArray[rdSector].cmdProc	¨DiagFlTapeCmds.ReadSector; -- wrSector FlTapeCmdArray[wrSector].isIOCmd	¨TRUE; FlTapeCmdArray[wrSector].fastRunning	¨TRUE; FlTapeCmdArray[wrSector].needsLogging	¨TRUE; FlTapeCmdArray[wrSector].needParam	¨TRUE; FlTapeCmdArray[wrSector].needTrack	¨TRUE; FlTapeCmdArray[wrSector].needSector	¨TRUE; FlTapeCmdArray[wrSector].needSectorCnt	¨TRUE; FlTapeCmdArray[wrSector].needData	¨TRUE; FlTapeCmdArray[wrSector].needTryCount	¨TRUE; FlTapeCmdArray[wrSector].needUse1Buff	¨TRUE; FlTapeCmdArray[wrSector].xfersData	¨TRUE; FlTapeCmdArray[wrSector].rtrnsParam	¨TRUE; FlTapeCmdArray[wrSector].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[wrSector].commandName	¨mkIOCmd[writeSector]; FlTapeCmdArray[wrSector].explanation	¨mkIOCmd[writeSectorExpl]; FlTapeCmdArray[wrSector].cmdProc	¨DiagFlTapeCmds.WriteSector; -- wrDlSctr FlTapeCmdArray[wrDlSctr].isIOCmd	¨TRUE; FlTapeCmdArray[wrDlSctr].needsLogging	¨TRUE; FlTapeCmdArray[wrDlSctr].needParam	¨TRUE; FlTapeCmdArray[wrDlSctr].needTrack	¨TRUE; FlTapeCmdArray[wrDlSctr].needSector	¨TRUE; FlTapeCmdArray[wrDlSctr].needSectorCnt	¨TRUE; FlTapeCmdArray[wrDlSctr].needData	¨TRUE; FlTapeCmdArray[wrDlSctr].needTryCount	¨TRUE; FlTapeCmdArray[wrDlSctr].needUse1Buff	¨TRUE; FlTapeCmdArray[wrDlSctr].xfersData	¨TRUE; FlTapeCmdArray[wrDlSctr].rtrnsParam	¨TRUE; FlTapeCmdArray[wrDlSctr].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[wrDlSctr].commandName	¨mkIOCmd[writeDelSector]; FlTapeCmdArray[wrDlSctr].explanation	¨mkIOCmd[writeDelSectorExpl]; FlTapeCmdArray[wrDlSctr].cmdProc	¨DiagFlTapeCmds.WriteDelSector; -- formatTk FlTapeCmdArray[formatTk].isIOCmd	¨TRUE; FlTapeCmdArray[formatTk].needsLogging	¨TRUE; FlTapeCmdArray[formatTk].needParam	¨TRUE; FlTapeCmdArray[formatTk].needTrack	¨TRUE; FlTapeCmdArray[formatTk].needTkCnt	¨TRUE; FlTapeCmdArray[formatTk].needFillByte	¨TRUE; FlTapeCmdArray[formatTk].needTryCount	¨TRUE; FlTapeCmdArray[formatTk].needUse1Buff	¨TRUE; FlTapeCmdArray[formatTk].xfersData	¨TRUE; FlTapeCmdArray[formatTk].rtrnsParam	¨TRUE; FlTapeCmdArray[formatTk].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[formatTk].commandName	¨mkIOCmd[formatTrack]; FlTapeCmdArray[formatTk].explanation	¨mkIOCmd[formatTrackExpl]; FlTapeCmdArray[formatTk].cmdProc	¨DiagFlTapeCmds.FormatTrack;<< -- readTk FlTapeCmdArray[readTk].isIOCmd	¨TRUE; FlTapeCmdArray[readTk].needsLogging	¨TRUE; FlTapeCmdArray[readTk].needParam	¨TRUE; FlTapeCmdArray[readTk].needTrack	¨TRUE; FlTapeCmdArray[readTk].need0sInRdBuff	¨TRUE; FlTapeCmdArray[readTk].needTryCount	¨TRUE; FlTapeCmdArray[readTk].xfersData	¨TRUE; FlTapeCmdArray[readTk].rtrnsParam	¨TRUE; FlTapeCmdArray[readTk].rtrnsIOStatus	¨TRUE; FlTapeCmdArray[readTk].commandName	¨mkIOCmd[readTrack]; FlTapeCmdArray[readTk].explanation	¨mkIOCmd[readTrackExpl]; FlTapeCmdArray[readTk].cmdProc		¨DiagFlTapeCmds.ReadTrack; >> -- endOFile FlTapeCmdArray[endOFile].setRunCmdFile	¨TRUE; FlTapeCmdArray[endOFile].commandName	¨mkIOCmd[endOfFile]; FlTapeCmdArray[endOFile].explanation	¨mkIOCmd[endOfFileExpl]; FlTapeCmdArray[endOFile].cmdProc	¨DiagFlTapeCmdDrive.SetEndOfFile;   END....--of DiagFlTapeCmdDesImpl.mesa 
+-- Copyright (C) 1987  by Xerox Corporation. All rights reserved.
+--
+-- File: DiagFlTapeCmdDesImpl.mesa
+-- Edited by: PJT 11-Mar-87 16:21:55
+--
+ 
+ DIRECTORY
+ DiagFlTapeCmdDes	USING	[CommandRecord, Command],
+ DiagFlTapeCmdDrive	USING	[EndLoop, NoOp, SetEndOfFile,
+				 StartLoop, TimeDelay],
+ DiagFlTapeCmds		USING	[ResetController, ClearDiskChange, Retention,
+				-- Recalibrate, SetStream, Seek,
+				 NoOp, ReadID, ReadSector, WriteSector,
+				 WriteDelSector, FormatTrack--, ReadTrack--],
+ DiagFlTapeDisplay	USING	[LastReadStatus, LastReadID,
+				 ReadData, WriteData--, DisplayContext--],
+ DiagFlTapeLog		USING	[ClearLog, LogErrors, StopLoggingErrors,
+				 ClearTrace, TraceCommands, StopTracingCommands,
+				 DisplayErrorLog, DisplayTrace],
+ DiagFlTapeMkIOCmd	USING	[mkIOCmd];
+ 				 
+ DiagFlTapeCmdDesImpl:
+ PROGRAM 
+     IMPORTS
+	DiagFlTapeCmdDrive,
+	DiagFlTapeCmds,
+	DiagFlTapeDisplay,
+	DiagFlTapeLog,
+	DiagFlTapeMkIOCmd
+     EXPORTS
+	DiagFlTapeCmdDes
+ = BEGIN
+     OPEN
+	DiagFlTapeMkIOCmd;
+ 
+ -- describes each individual command and its requirements
+ CmdDescriptArray: PUBLIC LONG DESCRIPTOR FOR ARRAY  DiagFlTapeCmdDes.Command OF
+ 		 DiagFlTapeCmdDes.CommandRecord ‚Üê DESCRIPTOR[FlTapeCmdArray];
+
+ FlTapeCmdArray: ARRAY DiagFlTapeCmdDes.Command OF DiagFlTapeCmdDes.CommandRecord;
+
+ --00. noOpertn
+ FlTapeCmdArray[noOpertn].cmdProc	‚ÜêDiagFlTapeCmdDrive.NoOp;
+
+ -- clearLog
+ FlTapeCmdArray[clearLog].commandName	‚ÜêmkIOCmd[clearLog];
+ FlTapeCmdArray[clearLog].explanation	‚ÜêmkIOCmd[clearLogExpl];
+ FlTapeCmdArray[clearLog].cmdProc	‚ÜêDiagFlTapeLog.ClearLog;
+ 
+ -- startLog
+ FlTapeCmdArray[startLog].setLogging	‚ÜêTRUE;
+ FlTapeCmdArray[startLog].commandName	‚ÜêmkIOCmd[startLogging];
+ FlTapeCmdArray[startLog].explanation	‚ÜêmkIOCmd[startLoggingExpl];
+ FlTapeCmdArray[startLog].cmdProc	‚ÜêDiagFlTapeLog.LogErrors;
+ 
+ -- stopLog
+ FlTapeCmdArray[stopLog].resetLogging	‚ÜêTRUE;
+ FlTapeCmdArray[stopLog].commandName	‚ÜêmkIOCmd[stopLogging];
+ FlTapeCmdArray[stopLog].explanation	‚ÜêmkIOCmd[stopLoggingExpl];
+ FlTapeCmdArray[stopLog].cmdProc	‚ÜêDiagFlTapeLog.StopLoggingErrors;
+ 
+ -- clrTrace
+ FlTapeCmdArray[clrTrace].commandName	‚ÜêmkIOCmd[clearTrace];
+ FlTapeCmdArray[clrTrace].explanation	‚ÜêmkIOCmd[clearTraceExpl];
+ FlTapeCmdArray[clrTrace].cmdProc	‚ÜêDiagFlTapeLog.ClearTrace;
+ 
+ -- strTrace
+ FlTapeCmdArray[strTrace].setTracing	‚ÜêTRUE;
+ FlTapeCmdArray[strTrace].commandName	‚ÜêmkIOCmd[startTrace];
+ FlTapeCmdArray[strTrace].explanation	‚ÜêmkIOCmd[startTraceExpl];
+ FlTapeCmdArray[strTrace].cmdProc	‚ÜêDiagFlTapeLog.TraceCommands;
+	 
+ -- stpTrace
+ FlTapeCmdArray[stpTrace].resetTracing	‚ÜêTRUE;
+ FlTapeCmdArray[stpTrace].commandName	‚ÜêmkIOCmd[stopTrace];
+ FlTapeCmdArray[stpTrace].explanation	‚ÜêmkIOCmd[stopTraceExpl];
+ FlTapeCmdArray[stpTrace].cmdProc	‚ÜêDiagFlTapeLog.StopTracingCommands;
+	
+ -- strtLoop
+ FlTapeCmdArray[strtLoop].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[strtLoop].setLooping	‚ÜêTRUE;
+ FlTapeCmdArray[strtLoop].needLoopCount	‚ÜêTRUE;
+ FlTapeCmdArray[strtLoop].commandName	‚ÜêmkIOCmd[startLoop];
+ FlTapeCmdArray[strtLoop].explanation	‚ÜêmkIOCmd[startLoopExpl];
+ FlTapeCmdArray[strtLoop].cmdProc	‚ÜêDiagFlTapeCmdDrive.StartLoop;
+	
+ -- endLoop
+ FlTapeCmdArray[endLoop].resetLooping	‚ÜêTRUE;
+ FlTapeCmdArray[endLoop].commandName	‚ÜêmkIOCmd[endLoop];
+ FlTapeCmdArray[endLoop].explanation	‚ÜêmkIOCmd[endLoopExpl];
+ FlTapeCmdArray[endLoop].cmdProc	‚ÜêDiagFlTapeCmdDrive.EndLoop;
+	
+ -- timDelay
+ FlTapeCmdArray[timDelay].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[timDelay].needDelay	‚ÜêTRUE;
+ FlTapeCmdArray[timDelay].commandName	‚ÜêmkIOCmd[timeDelay];
+ FlTapeCmdArray[timDelay].explanation	‚ÜêmkIOCmd[timeDelayExpl];
+ FlTapeCmdArray[timDelay].cmdProc	‚ÜêDiagFlTapeCmdDrive.TimeDelay;
+
+ -- displLog
+ FlTapeCmdArray[displLog].commandName	‚ÜêmkIOCmd[displayLog];
+ FlTapeCmdArray[displLog].explanation	‚ÜêmkIOCmd[displayLogExpl];
+ FlTapeCmdArray[displLog].cmdProc	‚ÜêDiagFlTapeLog.DisplayErrorLog;
+
+ -- disTrace
+ FlTapeCmdArray[disTrace].commandName	‚ÜêmkIOCmd[displayTrace];
+ FlTapeCmdArray[disTrace].explanation	‚ÜêmkIOCmd[displayTraceExpl];
+ FlTapeCmdArray[disTrace].cmdProc	‚ÜêDiagFlTapeLog.DisplayTrace;
+	
+ -- displSts
+ FlTapeCmdArray[displSts].commandName	‚ÜêmkIOCmd[displayStatus];
+ FlTapeCmdArray[displSts].explanation	‚ÜêmkIOCmd[displayStatusExpl];
+ FlTapeCmdArray[displSts].cmdProc	‚ÜêDiagFlTapeDisplay.LastReadStatus;
+
+ -- displID
+ FlTapeCmdArray[displID].commandName	‚ÜêmkIOCmd[displayID];
+ FlTapeCmdArray[displID].explanation	‚ÜêmkIOCmd[displayIDExpl];
+ FlTapeCmdArray[displID].cmdProc	‚ÜêDiagFlTapeDisplay.LastReadID;
+
+ -- displRDt
+ FlTapeCmdArray[displRDt].commandName	‚ÜêmkIOCmd[displayRdData];
+ FlTapeCmdArray[displRDt].explanation	‚ÜêmkIOCmd[displayRdDataExpl];
+ FlTapeCmdArray[displRDt].cmdProc	‚ÜêDiagFlTapeDisplay.ReadData;
+
+ -- displWDt
+ FlTapeCmdArray[displWDt].commandName	‚ÜêmkIOCmd[displayWrData];
+ FlTapeCmdArray[displWDt].explanation	‚ÜêmkIOCmd[displayWrDataExpl];
+ FlTapeCmdArray[displWDt].cmdProc	‚ÜêDiagFlTapeDisplay.WriteData;
+
+ -- rstContl
+ FlTapeCmdArray[rstContl].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[rstContl].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[rstContl].commandName	‚ÜêmkIOCmd[resetCont];
+ FlTapeCmdArray[rstContl].explanation	‚ÜêmkIOCmd[resetContExpl];
+ FlTapeCmdArray[rstContl].cmdProc	‚ÜêDiagFlTapeCmds.ResetController;
+
+ -- clrDkChn
+ FlTapeCmdArray[clrDkChn].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[clrDkChn].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[clrDkChn].commandName	‚ÜêmkIOCmd[clearDiskChange];
+ FlTapeCmdArray[clrDkChn].explanation	‚ÜêmkIOCmd[clearDiskChangeExpl];
+ FlTapeCmdArray[clrDkChn].cmdProc	‚ÜêDiagFlTapeCmds.ClearDiskChange;
+
+<< -- recal
+ FlTapeCmdArray[recal].isIOCmd		‚ÜêTRUE;
+ FlTapeCmdArray[recal].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[recal].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[recal].commandName	‚ÜêmkIOCmd[recalibrate];
+ FlTapeCmdArray[recal].explanation	‚ÜêmkIOCmd[recalibrateExpl];
+ FlTapeCmdArray[recal].cmdProc		‚ÜêDiagFlTapeCmds.Recalibrate; >>
+
+<< -- seek
+ FlTapeCmdArray[seek].isIOCmd		‚ÜêTRUE;
+ FlTapeCmdArray[seek].needVrfyHdr	‚ÜêTRUE;
+ FlTapeCmdArray[seek].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[seek].needParam		‚ÜêTRUE;
+ FlTapeCmdArray[seek].needTrack		‚ÜêTRUE;
+ FlTapeCmdArray[seek].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[seek].commandName	‚ÜêmkIOCmd[seek];
+ FlTapeCmdArray[seek].explanation	‚ÜêmkIOCmd[seekExpl];
+ FlTapeCmdArray[seek].cmdProc		‚ÜêDiagFlTapeCmds.Seek; >>
+
+ -- retntn
+ FlTapeCmdArray[retntn].isIOCmd		‚ÜêTRUE;
+ FlTapeCmdArray[retntn].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[retntn].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[retntn].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[retntn].commandName	‚ÜêmkIOCmd[retention];
+ FlTapeCmdArray[retntn].explanation	‚ÜêmkIOCmd[retentionExpl];
+ FlTapeCmdArray[retntn].cmdProc		‚ÜêDiagFlTapeCmds.Retention;
+
+ -- noOp
+ FlTapeCmdArray[noOp].isIOCmd		‚ÜêTRUE;
+ FlTapeCmdArray[noOp].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[noOp].needParam		‚ÜêTRUE;
+ FlTapeCmdArray[noOp].needTrack		‚ÜêTRUE;
+ FlTapeCmdArray[noOp].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[noOp].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[noOp].commandName	‚ÜêmkIOCmd[noOp];
+ FlTapeCmdArray[noOp].explanation	‚ÜêmkIOCmd[noOpExpl];
+ FlTapeCmdArray[noOp].cmdProc		‚ÜêDiagFlTapeCmds.NoOp;
+
+ -- readID
+ FlTapeCmdArray[readID].isIOCmd		‚ÜêTRUE;
+ FlTapeCmdArray[readID].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[readID].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[readID].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[readID].need0sInRdBuff	‚ÜêTRUE;
+ FlTapeCmdArray[readID].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[readID].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[readID].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[readID].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[readID].commandName	‚ÜêmkIOCmd[readID];
+ FlTapeCmdArray[readID].explanation	‚ÜêmkIOCmd[readIDExpl];
+ FlTapeCmdArray[readID].cmdProc		‚ÜêDiagFlTapeCmds.ReadID;
+
+ -- rdSector
+ FlTapeCmdArray[rdSector].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].fastRunning	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needSector	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needSectorCnt	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].need0sInRdBuff‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needUse1Buff	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].needVrfyData	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[rdSector].commandName	‚ÜêmkIOCmd[readSector];
+ FlTapeCmdArray[rdSector].explanation	‚ÜêmkIOCmd[readSectorExpl];
+ FlTapeCmdArray[rdSector].cmdProc	‚ÜêDiagFlTapeCmds.ReadSector;
+
+ -- wrSector
+ FlTapeCmdArray[wrSector].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].fastRunning	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needSector	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needSectorCnt	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needData	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].needUse1Buff	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[wrSector].commandName	‚ÜêmkIOCmd[writeSector];
+ FlTapeCmdArray[wrSector].explanation	‚ÜêmkIOCmd[writeSectorExpl];
+ FlTapeCmdArray[wrSector].cmdProc	‚ÜêDiagFlTapeCmds.WriteSector;
+
+ -- wrDlSctr
+ FlTapeCmdArray[wrDlSctr].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needSector	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needSectorCnt	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needData	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].needUse1Buff	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[wrDlSctr].commandName	‚ÜêmkIOCmd[writeDelSector];
+ FlTapeCmdArray[wrDlSctr].explanation	‚ÜêmkIOCmd[writeDelSectorExpl];
+ FlTapeCmdArray[wrDlSctr].cmdProc	‚ÜêDiagFlTapeCmds.WriteDelSector;
+
+ -- formatTk
+ FlTapeCmdArray[formatTk].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needTkCnt	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needFillByte	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].needUse1Buff	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[formatTk].commandName	‚ÜêmkIOCmd[formatTrack];
+ FlTapeCmdArray[formatTk].explanation	‚ÜêmkIOCmd[formatTrackExpl];
+ FlTapeCmdArray[formatTk].cmdProc	‚ÜêDiagFlTapeCmds.FormatTrack;
+
+<< -- readTk
+ FlTapeCmdArray[readTk].isIOCmd	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].needsLogging	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].needParam	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].needTrack	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].need0sInRdBuff	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].needTryCount	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].xfersData	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].rtrnsParam	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].rtrnsIOStatus	‚ÜêTRUE;
+ FlTapeCmdArray[readTk].commandName	‚ÜêmkIOCmd[readTrack];
+ FlTapeCmdArray[readTk].explanation	‚ÜêmkIOCmd[readTrackExpl];
+ FlTapeCmdArray[readTk].cmdProc		‚ÜêDiagFlTapeCmds.ReadTrack; >>
+
+ -- endOFile
+ FlTapeCmdArray[endOFile].setRunCmdFile	‚ÜêTRUE;
+ FlTapeCmdArray[endOFile].commandName	‚ÜêmkIOCmd[endOfFile];
+ FlTapeCmdArray[endOFile].explanation	‚ÜêmkIOCmd[endOfFileExpl];
+ FlTapeCmdArray[endOFile].cmdProc	‚ÜêDiagFlTapeCmdDrive.SetEndOfFile;
+
+ 
+ 
+ END....--of DiagFlTapeCmdDesImpl.mesa
+ 

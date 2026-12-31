@@ -1,1 +1,595 @@
--- File: NetTopologyData.mesa - last edit:-- AOF                 18-Jun-87  8:25:29-- Keith               18-Apr-84 15:30:41-- Copyright (C) 1984, 1987 by Xerox Corporation. All rights reserved. DIRECTORY  Ascii USING [NUL],  CmFile USING [FreeString, UserDotCmLine],  Format USING [Char, CR, LongOctal, StringProc],  Heap USING [Create],  NetTopologyOps USING [    Graph, GraphSequence, Net, Pair, PairType, Position, Server, ServerRecord],  NSBuffer USING [Buffer],  NSConstants USING [routingInformationSocket],  NSTypes USING [    bytesPerRoutingHeader, maxRoutingTuplesPerPacket, RoutingInfoTuple,    wordsPerRoutingHeader],  Process USING [Detach, Pause, SecondsToTicks],  QuickSort USING [CompareProc, Sort, SwapProc],  Router USING [    endEnumeration, EnumerateRoutingTable, FillRoutingTable, infinity,    startEnumeration],  Socket USING [    AssignNetworkAddress, ChannelHandle, Create, Delete, GetPacket,    GetPacketBytes, GetSendBuffer, PutPacket, ReturnBuffer, SetPacketWords,    SetWaitTime, TimeOut],  System USING [    broadcastHostNumber, NetworkAddress, NetworkNumber, nullNetworkNumber,    nullSocketNumber],  Token USING [FreeStringHandle, Handle, NetworkNumber, StringToHandle];NetTopologyData: MONITOR  IMPORTS CmFile, Format, Heap, Process, QuickSort, Router, Socket, Token  EXPORTS NetTopologyOps =  BEGIN  z: UNCOUNTED ZONE = Heap.Create[initial: 8];  pauseForRoutingTableToFill: CARDINAL = 2;  -- seconds  probes: CARDINAL = 3;  me: System.NetworkAddress;  ignoreThese: DummyNets ¨ NIL;  DoThisProc: TYPE = PROCEDURE [    who: System.NetworkAddress, info: RoutingTuples];  GiveMeANetProc: TYPE = PROCEDURE RETURNS [net: System.NetworkNumber];  Graph: TYPE = RECORD [pairs: Pair ¨ NIL];  Pair: TYPE = LONG POINTER TO PairRecord;  PairRecord: TYPE = RECORD [    a, b: System.NetworkNumber,  -- edge    hops: CARDINAL,  -- length of edge (one or two)    servers: Server,  -- IR servers which implement this edge    next: Pair];  Server: TYPE = NetTopologyOps.Server;  ServerRecord: TYPE = NetTopologyOps.ServerRecord;  RoutingTuples: TYPE = LONG DESCRIPTOR FOR ARRAY OF NSTypes.RoutingInfoTuple;  DummyNets: TYPE = LONG POINTER TO DummyNetsSequence;  DummyNetsSequence: TYPE = RECORD [    body: SEQUENCE size: CARDINAL OF System.NetworkNumber];  AddEdge: ENTRY PROCEDURE [    graph: LONG POINTER TO Graph, who: System.NetworkAddress,    a, b: System.NetworkNumber, hops: CARDINAL] =    BEGIN    Compare: PROCEDURE [with: Pair] RETURNS [equal: BOOLEAN] = {      RETURN[with.a = a AND with.b = b]};    Ignore: PROCEDURE RETURNS [BOOLEAN] =      BEGIN      IF a = b THEN RETURN[TRUE];      IF ignoreThese = NIL THEN RETURN[FALSE];      FOR i: CARDINAL IN [0..ignoreThese.size) DO        IF ignoreThese[i] = a OR ignoreThese[i] = b THEN RETURN[TRUE] ENDLOOP;      RETURN[FALSE];      END;    IF Ignore[] THEN RETURN;    IF GreaterThan[a, b] THEN {c: System.NetworkNumber; c ¨ a; a ¨ b; b ¨ c};    IF graph.pairs = NIL THEN      graph.pairs ¨ z.NEW[        PairRecord ¨ [        a, b, hops, z.NEW[NetTopologyOps.ServerRecord ¨ [who, NIL]], NIL]]    ELSE      FOR p: Pair ¨ graph.pairs, p.next UNTIL p = NIL DO        IF Compare[p] THEN          BEGIN          SELECT p.hops FROM            > hops =>              BEGIN              s: Server ¨ p.servers;              UNTIL s = NIL DO                p.servers ¨ s.next; z.FREE[@s]; s ¨ p.servers ENDLOOP;              p.servers ¨ z.NEW[NetTopologyOps.ServerRecord ¨ [who, NIL]];              p.hops ¨ hops;              END;            = hops =>              FOR s: Server ¨ p.servers, s.next UNTIL s = NIL DO                IF s.who = who THEN EXIT;                REPEAT                  FINISHED =>                    p.servers ¨ z.NEW[                      NetTopologyOps.ServerRecord ¨ [who, p.servers]]                ENDLOOP;            ENDCASE;          EXIT;          END;        REPEAT          FINISHED =>            graph.pairs ¨ z.NEW[              PairRecord ¨ [              a, b, hops, z.NEW[NetTopologyOps.ServerRecord ¨ [who, NIL]],              graph.pairs]];        ENDLOOP;    END;  AddEdges: PROCEDURE [    maxHops: CARDINAL, graph: LONG POINTER TO Graph, Out: Format.StringProc] =    BEGIN    processes: CARDINAL ¨ 0;    done: CONDITION;    maxProcesses: CARDINAL = 16;    PollerProcess: PROCEDURE [net: System.NetworkNumber, hops: CARDINAL] = {      AddThisNetsNeighbors[graph, net, hops]; Stop[]};    Start: ENTRY PROCEDURE = {processes ¨ SUCC[processes]};    Stop: ENTRY PROCEDURE = {processes ¨ PRED[processes]; NOTIFY done};    WaitForStart: ENTRY PROCEDURE = {      WHILE processes >= maxProcesses DO WAIT done ENDLOOP};    WaitForStop: ENTRY PROCEDURE = {WHILE processes > 0 DO WAIT done ENDLOOP};    Router.FillRoutingTable[maxHops];    Process.Pause[Process.SecondsToTicks[pauseForRoutingTableToFill]];    AddMyNeighbors[graph, Out];    FOR hops: CARDINAL IN [1..maxHops) DO      FOR net: System.NetworkNumber ¨ Router.EnumerateRoutingTable[        Router.startEnumeration, hops], Router.EnumerateRoutingTable[net, hops]        UNTIL net = Router.endEnumeration DO        WaitForStart[];        Format.Char[Out, ' ];        Format.LongOctal[Out, NetToLongCardinal[net]];        Start[];        Process.Detach[FORK PollerProcess[net, hops]];        ENDLOOP;      ENDLOOP;    WaitForStop[];    END;  AddMyNeighbors: PROCEDURE [    graph: LONG POINTER TO Graph, Out: Format.StringProc] =    BEGIN    Format.Char[Out, ' ];    Format.LongOctal[Out, NetToLongCardinal[me.net]];    AddThisNetsNeighbors[graph, me.net, 0];    END;  AddReverseEdges: PROCEDURE [graph: LONG POINTER TO Graph] =    BEGIN    FOR p: Pair ¨ graph.pairs, p.next.next UNTIL p = NIL DO      p.next ¨ z.NEW[PairRecord ¨ [p.b, p.a, p.hops, NIL, p.next]];      FOR s: Server ¨ p.servers, s.next UNTIL s = NIL DO        p.next.servers ¨ z.NEW[          NetTopologyOps.ServerRecord ¨ [s.who, p.next.servers]]        ENDLOOP;      ENDLOOP;    END;  AddThisNetsNeighbors: PROCEDURE [    graph: LONG POINTER TO Graph, net: System.NetworkNumber, hops: CARDINAL] =    BEGIN    socket: Socket.ChannelHandle;    currentHops: CARDINAL ¨ IF hops > 2 THEN hops - 2 ELSE 0;    currentNet: System.NetworkNumber ¨ Router.endEnumeration;    GiveANet: GiveMeANetProc =      BEGIN      IF currentNet # Router.endEnumeration THEN        currentNet ¨ Router.EnumerateRoutingTable[currentNet, currentHops];      UNTIL currentNet # Router.endEnumeration DO        currentHops ¨ SUCC[currentHops];        IF currentHops > hops + 2 THEN RETURN[System.nullNetworkNumber];        currentNet ¨ Router.EnumerateRoutingTable[          Router.startEnumeration, currentHops];        ENDLOOP;      RETURN[currentNet];      END;    UseReply: DoThisProc =      BEGIN      FOR i: CARDINAL IN [0..LENGTH[info]) DO        IF info[i].interrouterDelay IN [1..2] THEN          AddEdge[            graph, who, net, info[i].objectNetID, info[i].interrouterDelay]        ENDLOOP;      END;    socket ¨ Socket.Create[System.nullSocketNumber, 1, 20];    GetRoutingInfo[socket, net, hops, GiveANet, UseReply];    Socket.Delete[socket];    END;  BuildGraph: PUBLIC PROCEDURE [hops: CARDINAL, Out: Format.StringProc]    RETURNS [graph: NetTopologyOps.Graph] =    BEGIN    g: Graph ¨ [];    Out["Collecting routing information..."L];    AddEdges[hops, @g, Out];    IF g.pairs = NIL THEN {Out[" no nets found"L]; Format.CR[Out]; RETURN[NIL]};    Format.CR[Out];    TrimExtraEdges[@g, Out];    graph ¨ InducePhoneLines[@g];    Router.FillRoutingTable[0];    END;  FirstEdge: PROCEDURE [g: Graph, n: System.NetworkNumber] RETURNS [p: Pair] = {    FOR p ¨ g.pairs, p.next UNTIL p = NIL OR p.a = n DO ENDLOOP};  FreeGraph: PUBLIC PROCEDURE [graph: LONG POINTER TO NetTopologyOps.Graph] =    BEGIN    FOR i: CARDINAL IN [0..graph.size) DO      s: Server ¨ graph[i].servers;      UNTIL s = NIL DO        graph[i].servers ¨ s.next; z.FREE[@s]; s ¨ graph[i].servers ENDLOOP;      ENDLOOP;    z.FREE[graph];    END;  GetNNet: PUBLIC PROCEDURE [    p: NetTopologyOps.Pair, pos: NetTopologyOps.Position]    RETURNS [net NetTopologyOps.Net] = {    RETURN[      WITH net: (IF pos = a THEN p.a ELSE p.b) SELECT FROM        net => net,        ENDCASE => ERROR]};  GetPNet: PUBLIC PROCEDURE [    p: NetTopologyOps.Pair, pos: NetTopologyOps.Position]    RETURNS [phone NetTopologyOps.Net] = {    RETURN[      WITH net: (IF pos = a THEN p.a ELSE p.b) SELECT FROM        phone => net,        ENDCASE => ERROR]};  GetPairType: PUBLIC PROCEDURE [p: NetTopologyOps.Pair]    RETURNS [type: NetTopologyOps.PairType] = {    RETURN[      WITH p.a SELECT FROM        phone => WITH p.b SELECT FROM phone => pp, ENDCASE => pn,        ENDCASE => WITH p.b SELECT FROM phone => np, ENDCASE => nn]};  GetRoutingInfo: PROCEDURE [    socket: Socket.ChannelHandle, net: System.NetworkNumber, hops: CARDINAL,    getNet: GiveMeANetProc, do: DoThisProc] =    BEGIN    count: CARDINAL ¨ 0;    sizeTuple: CARDINAL = SIZE[NSTypes.RoutingInfoTuple];    nets: ARRAY [0..NSTypes.maxRoutingTuplesPerPacket) OF System.NetworkNumber;    SendAndProcess: PROCEDURE =      BEGIN      b: NSBuffer.Buffer;      THROUGH [0..probes) DO        b ¨ Socket.GetSendBuffer[socket];        b.ns.packetType ¨ routingInformation;        b.ns.destination ¨ [          net, System.broadcastHostNumber,          NSConstants.routingInformationSocket];        b.ns.routingType ¨ routingInfoRequest;        Socket.SetPacketWords[          b, NSTypes.wordsPerRoutingHeader + count * sizeTuple];        FOR i: CARDINAL IN [0..count) DO          b.ns.routingTuple[i] ¨ [nets[i], Router.infinity] ENDLOOP;        Socket.PutPacket[socket, b];        DO          b ¨ Socket.GetPacket[socket ! Socket.TimeOut => EXIT];          IF b.ns.packetType = routingInformation            AND b.ns.routingType = routingInfoResponse THEN            do[b.ns.source, Tuples[b]];          Socket.ReturnBuffer[b];          ENDLOOP;        ENDLOOP;      count ¨ 0;      END;    Socket.SetWaitTime[socket, (IF hops < 3 THEN 3 ELSE hops) * 1000];    FOR about: System.NetworkNumber ¨ getNet[], getNet[] UNTIL about =      System.nullNetworkNumber DO      nets[count] ¨ about;      count ¨ SUCC[count];      IF count = NSTypes.maxRoutingTuplesPerPacket THEN SendAndProcess[];      ENDLOOP;    IF count # 0 THEN SendAndProcess[];    END;  GreaterThan: PROCEDURE [a, b: System.NetworkNumber] RETURNS [BOOLEAN] = {    RETURN[NetToLongCardinal[a] > NetToLongCardinal[b]]};  InducePhoneLines: PROCEDURE [g: LONG POINTER TO Graph]    RETURNS [graph: NetTopologyOps.Graph] =    BEGIN    AddAllPhoneLinesAndFreeOldGraph: PROCEDURE      RETURNS [lastLine: CARDINAL ¨ 0] =      BEGIN      CopyServers: PROCEDURE [from, to: CARDINAL] =        BEGIN	graph[to].servers ¨ NIL;	FOR s: Server ¨ graph[from].servers, s.next UNTIL s = NIL DO	  graph[to].servers ¨ z.NEW[ServerRecord ¨ [s.who, graph[to].servers]];	  ENDLOOP;	END;      i: CARDINAL ¨ 0;      UNTIL g.pairs = NIL DO        p: Pair ¨ g.pairs;        g.pairs ¨ p.next;        SELECT p.hops FROM          1 => {graph[i] ¨ [[net[p.a]], [net[p.b]], p.servers]; i ¨ i + 1};          2 =>	    IF NetToLongCardinal[p.a] < NetToLongCardinal[p.b] THEN	      BEGIN	      lastLine ¨ SUCC[lastLine];	      graph[i] ¨ [[net[p.a]], [phone[lastLine, 0]], NIL];	      graph[i + 1] ¨ [[phone[lastLine, 0]], [net[p.b]], NIL];	      UNTIL p.servers = NIL DO		s: Server ¨ p.servers;		p.servers ¨ s.next;		IF s.who.net = p.a THEN {		  s.next ¨ graph[i].servers; graph[i].servers ¨ s}		ELSE {s.next ¨ graph[i + 1].servers; graph[i + 1].servers ¨ s};		ENDLOOP;	      graph[i + 2] ¨ [graph[i].b, graph[i].a, NIL];	      CopyServers[i, i + 2];	      graph[i + 3] ¨ [graph[i + 1].b, graph[i + 1].a, NIL];	      CopyServers[i + 1, i + 3];	      i ¨ i + 4;	      END;          ENDCASE;        g.pairs ¨ p.next;        z.FREE[@p];        p ¨ g.pairs;        ENDLOOP;      Sort[];      END;    Compare: QuickSort.CompareProc =      BEGIN      N: TYPE = MACHINE DEPENDENT RECORD [one(0), two(3): NetTopologyOps.Net];      CompareType: TYPE = ARRAY [0..6) OF UNSPECIFIED;      Less: PROCEDURE [a, b: CompareType] RETURNS [BOOLEAN] = {        FOR i: CARDINAL IN [0..6) DO          SELECT a[i] FROM            < b[i] => RETURN[TRUE];            > b[i] => RETURN[FALSE]            ENDCASE;          ENDLOOP;        RETURN[FALSE]};      v1: CompareType ¨ LOOPHOLE[N[graph[one].a, graph[one].b]];      v2: CompareType ¨ LOOPHOLE[N[graph[two].a, graph[two].b]];      RETURN[        SELECT TRUE FROM          v1 = v2 => same,          Less[v1, v2] => smaller,          ENDCASE => bigger]      END;    CountEdges: PROCEDURE RETURNS [c: CARDINAL ¨ 0] = {      FOR p: Pair ¨ g.pairs, p.next UNTIL p = NIL DO c ¨ c + p.hops ENDLOOP};    MergeCommonLines: PROCEDURE [numberLines: CARDINAL] =      BEGIN      MinimumP: PROCEDURE [i: CARDINAL] RETURNS [min: CARDINAL] =        BEGIN        a: System.NetworkNumber = GetNNet[graph[i], a].who;        min ¨ renumberTable[GetPNet[graph[i], b].who];        FOR i: CARDINAL IN [i..graph.size) DO          IF GetPairType[graph[i]] # np THEN EXIT;          IF GetNNet[graph[i], a].who # a THEN EXIT;          min ¨ MIN[min, renumberTable[GetPNet[graph[i], b].who]];          ENDLOOP;        END;      NextNP: PROCEDURE [i: CARDINAL] RETURNS [first: CARDINAL] =        -- By now, the graph is sorted, so graph[0] is of type pn or nn        BEGIN        skip: System.NetworkNumber ¨ IF GetPairType[graph[i]] = np	  THEN GetNNet[graph[i], a].who ELSE System.nullNetworkNumber;        FOR first IN [i..graph.size) DO          IF GetPairType[graph[first]] = np	    AND GetNNet[graph[first], a].who # skip THEN RETURN[first];          REPEAT FINISHED => RETURN[graph.size];          ENDLOOP;        END;      RenameALines: PROCEDURE =        BEGIN        FOR i: CARDINAL IN [0..graph.size) DO          SELECT GetPairType[graph[i]] FROM            pp, pn =>              graph[i].a ¨ [phone[renumberTable[GetPNet[graph[i], a].who], 0]]            ENDCASE;          ENDLOOP;        END;      RenameBLines: PROCEDURE [i, value: CARDINAL] =        BEGIN        a: System.NetworkNumber = GetNNet[graph[i], a].who;        WHILE (i < graph.size)	  AND (GetPairType[graph[i]] = np) AND (GetNNet[graph[i], a].who = a) DO          old: CARDINAL ¨ renumberTable[GetPNet[graph[i], b].who];	  graph[i].b ¨ [phone[old, 0]];          IF old # value THEN	    BEGIN	    renamed ¨ TRUE;	    renumberTable[old] ¨ value;	    graph[i].b ¨ [phone[value, 0]];	    END;	  i ¨ SUCC[i];          ENDLOOP;        END;      RemoveDuplicateEdges: PROCEDURE =        BEGIN        insert, at: CARDINAL ¨ 0;        oldGraph: NetTopologyOps.Graph ¨ graph;        FOR at IN [1..oldGraph.size) DO          IF Compare[at - 1, at, NIL] # same THEN            oldGraph[insert ¨ SUCC[insert]] ¨ oldGraph[at];          ENDLOOP;        graph ¨ z.NEW[NetTopologyOps .GraphSequence[insert + 1]];        FOR i: CARDINAL IN [0..insert] DO graph[i] ¨ oldGraph[i] ENDLOOP;        z.FREE[@oldGraph];        END;      RTRecord: TYPE = RECORD [body: SEQUENCE size: CARDINAL OF CARDINAL];      renumberTable: LONG POINTER TO RTRecord ¨ z.NEW[        RTRecord [numberLines + 1]];      renamed: BOOLEAN ¨ FALSE;      index: CARDINAL;      FOR index IN [0..numberLines] DO renumberTable[index] ¨ index ENDLOOP;      FOR index ¨ NextNP[0], NextNP[index] UNTIL index = graph.size DO        RenameBLines[index, MinimumP[index]] ENDLOOP;      IF renamed THEN {RenameALines[]; Sort[]; RemoveDuplicateEdges[]};      z.FREE[@renumberTable];      END;    Sort: PROCEDURE =      BEGIN      Swap: QuickSort.SwapProc =        BEGIN        x: NetTopologyOps.Pair ¨ graph[one];        graph[one] ¨ graph[two];        graph[two] ¨ x;        END;      QuickSort.Sort[        min: 0, max: graph.size - 1, compare: Compare, swap: Swap, data: graph];      END;    graph ¨ z.NEW[NetTopologyOps .GraphSequence[CountEdges[]]];    MergeCommonLines[AddAllPhoneLinesAndFreeOldGraph[]];    END;  Init: PROCEDURE =    BEGIN    me ¨ Socket.AssignNetworkAddress[];    me.socket ¨ NSConstants.routingInformationSocket;    ignoreThese ¨ ProcessCmFile[];    END;  TwoWords: TYPE = MACHINE DEPENDENT RECORD [one, two: WORD];  LongCardinalToNet: PUBLIC PROCEDURE [x: LONG CARDINAL]    RETURNS [net: System.NetworkNumber] =    BEGIN    x2: TwoWords ¨ LOOPHOLE[x];    y2: TwoWords ¨ [x2.two, x2.one];    RETURN[LOOPHOLE[y2]];    END;  MyNet: PUBLIC PROCEDURE RETURNS [System.NetworkNumber] = {RETURN[me.net]};  NetToLongCardinal: PUBLIC PROCEDURE [net: System.NetworkNumber]    RETURNS [x: LONG CARDINAL] =    BEGIN    x2: TwoWords ¨ LOOPHOLE[net];    y2: TwoWords ¨ [x2.two, x2.one];    RETURN[LOOPHOLE[y2]];    END;  ProcessCmFile: PROCEDURE RETURNS [ignore: DummyNets] =    BEGIN    count: CARDINAL ¨ 0;    Net: TYPE = LONG POINTER TO NetRecord;    NetRecord: TYPE = RECORD [net: System.NetworkNumber, next: Net];    net: System.NetworkNumber;    first, this: Net ¨ NIL;    line: LONG STRING ¨ CmFile.UserDotCmLine["NetTopology"L, "Ignore"];    h: Token.Handle;    IF line = NIL THEN RETURN[NIL];    h ¨ Token.StringToHandle[line];    DO      net ¨ h.NetworkNumber[signalOnError: FALSE];      IF net = System.nullNetworkNumber THEN        IF h.break = Ascii.NUL THEN EXIT ELSE LOOP;      first ¨ z.NEW[NetRecord ¨ [net, first]];      count ¨ SUCC[count];      ENDLOOP;    ignore ¨ IF count = 0 THEN NIL ELSE z.NEW[DummyNetsSequence [count]];    count ¨ 0;    UNTIL first = NIL DO      this ¨ first;      first ¨ first.next;      ignore[count] ¨ this.net;      count ¨ SUCC[count];      z.FREE[@this];      ENDLOOP;    h ¨ h.FreeStringHandle[];    line ¨ CmFile.FreeString[line];    END;  TrimExtraEdges: PROCEDURE [    graph: LONG POINTER TO Graph, Out: Format.StringProc] =    BEGIN    Sort: PROCEDURE [graph: LONG POINTER TO Graph] =      BEGIN      Handle: TYPE = LONG POINTER TO Object;      Object: TYPE = RECORD [s: SEQUENCE size: INTEGER OF Pair];      Compare: QuickSort.CompareProc = {        RETURN[          SELECT TRUE FROM            h[one].a = h[two].a AND h[one].b = h[two].b => same,            GreaterThan[h[one].a, h[two].a]              OR (h[one].a = h[two].a AND GreaterThan[h[one].b, h[two].b]) =>              bigger,            ENDCASE => smaller]};      CountEdges: PROCEDURE RETURNS [c: CARDINAL] =        BEGIN        c ¨ 0;        FOR p: Pair ¨ graph.pairs, p.next UNTIL p = NIL DO c ¨ SUCC[c] ENDLOOP;        END;      Swap: QuickSort.SwapProc = {        x: Pair ¨ h[one]; h[one] ¨ h[two]; h[two] ¨ x};      h: Handle ¨ z.NEW[Object [CountEdges[]]];      index: INTEGER ¨ 0;      FOR p: Pair ¨ graph.pairs, p.next UNTIL p = NIL DO        h[index] ¨ p; index ¨ SUCC[index] ENDLOOP;      QuickSort.Sort[        min: 0, max: h.size - 1, compare: Compare, swap: Swap, data: h];      graph.pairs ¨ h[0];      FOR index IN [0..h.size - 1) DO h[index].next ¨ h[SUCC[index]] ENDLOOP;      h[h.size - 1].next ¨ NIL;      z.FREE[@h];      END;    Transitive: PROCEDURE [graph: Graph, a, b: System.NetworkNumber]      RETURNS [BOOLEAN] =      BEGIN      -- returns TRUE if there exists for some x the two edges (a, x) and (x, b)      -- Equivalently, if there exists for some x the edges (a, x) and (b, x)      pA, pB: Pair;      pA ¨ FirstEdge[graph, a];      pB ¨ FirstEdge[graph, b];      WHILE (pA # NIL AND pA.a = a) AND (pB # NIL AND pB.a = b) DO        SELECT TRUE FROM          pA.b = pB.b =>            IF pA.hops = 1 AND pB.hops = 1 THEN RETURN[TRUE]            ELSE {pA ¨ pA.next; pB ¨ pB.next};          GreaterThan[pA.b, pB.b] => pB ¨ pB.next;          ENDCASE => pA ¨ pA.next;        ENDLOOP;      RETURN[FALSE];      END;    TrimZeroHops: PROCEDURE =      BEGIN      p: LONG POINTER TO Pair ¨ @graph.pairs;      kill: Pair;      UNTIL p≠ = NIL DO        IF p≠≠.hops = 0 THEN {kill ¨ p≠; p≠ ¨ p≠≠.next; z.FREE[@kill]}        ELSE p ¨ @(p≠≠.next);        ENDLOOP;      END;    Out["Adding reverse edges... "L];    AddReverseEdges[graph];    Out["sorting graph... "L];    Sort[graph];    Out["trimming extra edges... "L];    FOR p: Pair ¨ graph.pairs, p.next UNTIL p = NIL DO      IF p.hops = 2 AND Transitive[graph≠, p.a, p.b] THEN p.hops ¨ 0 ENDLOOP;    TrimZeroHops[];    Format.CR[Out];    END;  Tuples: PROCEDURE [b: NSBuffer.Buffer] RETURNS [RoutingTuples] = INLINE {    RETURN[      DESCRIPTOR[        @b.ns.routingTuple,          (Socket.GetPacketBytes[b] - NSTypes.bytesPerRoutingHeader) /            (2 * SIZE[NSTypes.RoutingInfoTuple])]]};  Init[];  END...
+-- File: NetTopologyData.mesa - last edit:
+-- AOF                 18-Jun-87  8:25:29
+-- Keith               18-Apr-84 15:30:41
+-- Copyright (C) 1984, 1987 by Xerox Corporation. All rights reserved. 
+
+DIRECTORY
+  Ascii USING [NUL],
+  CmFile USING [FreeString, UserDotCmLine],
+  Format USING [Char, CR, LongOctal, StringProc],
+  Heap USING [Create],
+  NetTopologyOps USING [
+    Graph, GraphSequence, Net, Pair, PairType, Position, Server, ServerRecord],
+  NSBuffer USING [Buffer],
+  NSConstants USING [routingInformationSocket],
+  NSTypes USING [
+    bytesPerRoutingHeader, maxRoutingTuplesPerPacket, RoutingInfoTuple,
+    wordsPerRoutingHeader],
+  Process USING [Detach, Pause, SecondsToTicks],
+  QuickSort USING [CompareProc, Sort, SwapProc],
+  Router USING [
+    endEnumeration, EnumerateRoutingTable, FillRoutingTable, infinity,
+    startEnumeration],
+  Socket USING [
+    AssignNetworkAddress, ChannelHandle, Create, Delete, GetPacket,
+    GetPacketBytes, GetSendBuffer, PutPacket, ReturnBuffer, SetPacketWords,
+    SetWaitTime, TimeOut],
+  System USING [
+    broadcastHostNumber, NetworkAddress, NetworkNumber, nullNetworkNumber,
+    nullSocketNumber],
+  Token USING [FreeStringHandle, Handle, NetworkNumber, StringToHandle];
+
+NetTopologyData: MONITOR
+  IMPORTS CmFile, Format, Heap, Process, QuickSort, Router, Socket, Token
+  EXPORTS NetTopologyOps =
+  BEGIN
+
+  z: UNCOUNTED ZONE = Heap.Create[initial: 8];
+  pauseForRoutingTableToFill: CARDINAL = 2;  -- seconds
+  probes: CARDINAL = 3;
+  me: System.NetworkAddress;
+
+  ignoreThese: DummyNets ‚Üê NIL;
+
+  DoThisProc: TYPE = PROCEDURE [
+    who: System.NetworkAddress, info: RoutingTuples];
+  GiveMeANetProc: TYPE = PROCEDURE RETURNS [net: System.NetworkNumber];
+
+  Graph: TYPE = RECORD [pairs: Pair ‚Üê NIL];
+
+  Pair: TYPE = LONG POINTER TO PairRecord;
+  PairRecord: TYPE = RECORD [
+    a, b: System.NetworkNumber,  -- edge
+    hops: CARDINAL,  -- length of edge (one or two)
+    servers: Server,  -- IR servers which implement this edge
+    next: Pair];
+
+  Server: TYPE = NetTopologyOps.Server;
+  ServerRecord: TYPE = NetTopologyOps.ServerRecord;
+
+  RoutingTuples: TYPE = LONG DESCRIPTOR FOR ARRAY OF NSTypes.RoutingInfoTuple;
+
+  DummyNets: TYPE = LONG POINTER TO DummyNetsSequence;
+  DummyNetsSequence: TYPE = RECORD [
+    body: SEQUENCE size: CARDINAL OF System.NetworkNumber];
+
+  AddEdge: ENTRY PROCEDURE [
+    graph: LONG POINTER TO Graph, who: System.NetworkAddress,
+    a, b: System.NetworkNumber, hops: CARDINAL] =
+    BEGIN
+    Compare: PROCEDURE [with: Pair] RETURNS [equal: BOOLEAN] = {
+      RETURN[with.a = a AND with.b = b]};
+    Ignore: PROCEDURE RETURNS [BOOLEAN] =
+      BEGIN
+      IF a = b THEN RETURN[TRUE];
+      IF ignoreThese = NIL THEN RETURN[FALSE];
+      FOR i: CARDINAL IN [0..ignoreThese.size) DO
+        IF ignoreThese[i] = a OR ignoreThese[i] = b THEN RETURN[TRUE] ENDLOOP;
+      RETURN[FALSE];
+      END;
+    IF Ignore[] THEN RETURN;
+    IF GreaterThan[a, b] THEN {c: System.NetworkNumber; c ‚Üê a; a ‚Üê b; b ‚Üê c};
+    IF graph.pairs = NIL THEN
+      graph.pairs ‚Üê z.NEW[
+        PairRecord ‚Üê [
+        a, b, hops, z.NEW[NetTopologyOps.ServerRecord ‚Üê [who, NIL]], NIL]]
+    ELSE
+      FOR p: Pair ‚Üê graph.pairs, p.next UNTIL p = NIL DO
+        IF Compare[p] THEN
+          BEGIN
+          SELECT p.hops FROM
+            > hops =>
+              BEGIN
+              s: Server ‚Üê p.servers;
+              UNTIL s = NIL DO
+                p.servers ‚Üê s.next; z.FREE[@s]; s ‚Üê p.servers ENDLOOP;
+              p.servers ‚Üê z.NEW[NetTopologyOps.ServerRecord ‚Üê [who, NIL]];
+              p.hops ‚Üê hops;
+              END;
+            = hops =>
+              FOR s: Server ‚Üê p.servers, s.next UNTIL s = NIL DO
+                IF s.who = who THEN EXIT;
+                REPEAT
+                  FINISHED =>
+                    p.servers ‚Üê z.NEW[
+                      NetTopologyOps.ServerRecord ‚Üê [who, p.servers]]
+                ENDLOOP;
+            ENDCASE;
+          EXIT;
+          END;
+        REPEAT
+          FINISHED =>
+            graph.pairs ‚Üê z.NEW[
+              PairRecord ‚Üê [
+              a, b, hops, z.NEW[NetTopologyOps.ServerRecord ‚Üê [who, NIL]],
+              graph.pairs]];
+        ENDLOOP;
+    END;
+
+  AddEdges: PROCEDURE [
+    maxHops: CARDINAL, graph: LONG POINTER TO Graph, Out: Format.StringProc] =
+    BEGIN
+    processes: CARDINAL ‚Üê 0;
+    done: CONDITION;
+    maxProcesses: CARDINAL = 16;
+    PollerProcess: PROCEDURE [net: System.NetworkNumber, hops: CARDINAL] = {
+      AddThisNetsNeighbors[graph, net, hops]; Stop[]};
+    Start: ENTRY PROCEDURE = {processes ‚Üê SUCC[processes]};
+    Stop: ENTRY PROCEDURE = {processes ‚Üê PRED[processes]; NOTIFY done};
+    WaitForStart: ENTRY PROCEDURE = {
+      WHILE processes >= maxProcesses DO WAIT done ENDLOOP};
+    WaitForStop: ENTRY PROCEDURE = {WHILE processes > 0 DO WAIT done ENDLOOP};
+    Router.FillRoutingTable[maxHops];
+    Process.Pause[Process.SecondsToTicks[pauseForRoutingTableToFill]];
+    AddMyNeighbors[graph, Out];
+    FOR hops: CARDINAL IN [1..maxHops) DO
+      FOR net: System.NetworkNumber ‚Üê Router.EnumerateRoutingTable[
+        Router.startEnumeration, hops], Router.EnumerateRoutingTable[net, hops]
+        UNTIL net = Router.endEnumeration DO
+        WaitForStart[];
+        Format.Char[Out, ' ];
+        Format.LongOctal[Out, NetToLongCardinal[net]];
+        Start[];
+        Process.Detach[FORK PollerProcess[net, hops]];
+        ENDLOOP;
+      ENDLOOP;
+    WaitForStop[];
+    END;
+
+  AddMyNeighbors: PROCEDURE [
+    graph: LONG POINTER TO Graph, Out: Format.StringProc] =
+    BEGIN
+    Format.Char[Out, ' ];
+    Format.LongOctal[Out, NetToLongCardinal[me.net]];
+    AddThisNetsNeighbors[graph, me.net, 0];
+    END;
+
+  AddReverseEdges: PROCEDURE [graph: LONG POINTER TO Graph] =
+    BEGIN
+    FOR p: Pair ‚Üê graph.pairs, p.next.next UNTIL p = NIL DO
+      p.next ‚Üê z.NEW[PairRecord ‚Üê [p.b, p.a, p.hops, NIL, p.next]];
+      FOR s: Server ‚Üê p.servers, s.next UNTIL s = NIL DO
+        p.next.servers ‚Üê z.NEW[
+          NetTopologyOps.ServerRecord ‚Üê [s.who, p.next.servers]]
+        ENDLOOP;
+      ENDLOOP;
+    END;
+
+  AddThisNetsNeighbors: PROCEDURE [
+    graph: LONG POINTER TO Graph, net: System.NetworkNumber, hops: CARDINAL] =
+    BEGIN
+    socket: Socket.ChannelHandle;
+    currentHops: CARDINAL ‚Üê IF hops > 2 THEN hops - 2 ELSE 0;
+    currentNet: System.NetworkNumber ‚Üê Router.endEnumeration;
+    GiveANet: GiveMeANetProc =
+      BEGIN
+      IF currentNet # Router.endEnumeration THEN
+        currentNet ‚Üê Router.EnumerateRoutingTable[currentNet, currentHops];
+      UNTIL currentNet # Router.endEnumeration DO
+        currentHops ‚Üê SUCC[currentHops];
+        IF currentHops > hops + 2 THEN RETURN[System.nullNetworkNumber];
+        currentNet ‚Üê Router.EnumerateRoutingTable[
+          Router.startEnumeration, currentHops];
+        ENDLOOP;
+      RETURN[currentNet];
+      END;
+    UseReply: DoThisProc =
+      BEGIN
+      FOR i: CARDINAL IN [0..LENGTH[info]) DO
+        IF info[i].interrouterDelay IN [1..2] THEN
+          AddEdge[
+            graph, who, net, info[i].objectNetID, info[i].interrouterDelay]
+        ENDLOOP;
+      END;
+    socket ‚Üê Socket.Create[System.nullSocketNumber, 1, 20];
+    GetRoutingInfo[socket, net, hops, GiveANet, UseReply];
+    Socket.Delete[socket];
+    END;
+
+  BuildGraph: PUBLIC PROCEDURE [hops: CARDINAL, Out: Format.StringProc]
+    RETURNS [graph: NetTopologyOps.Graph] =
+    BEGIN
+    g: Graph ‚Üê [];
+    Out["Collecting routing information..."L];
+    AddEdges[hops, @g, Out];
+    IF g.pairs = NIL THEN {Out[" no nets found"L]; Format.CR[Out]; RETURN[NIL]};
+    Format.CR[Out];
+    TrimExtraEdges[@g, Out];
+    graph ‚Üê InducePhoneLines[@g];
+    Router.FillRoutingTable[0];
+    END;
+
+  FirstEdge: PROCEDURE [g: Graph, n: System.NetworkNumber] RETURNS [p: Pair] = {
+    FOR p ‚Üê g.pairs, p.next UNTIL p = NIL OR p.a = n DO ENDLOOP};
+
+  FreeGraph: PUBLIC PROCEDURE [graph: LONG POINTER TO NetTopologyOps.Graph] =
+    BEGIN
+    FOR i: CARDINAL IN [0..graph.size) DO
+      s: Server ‚Üê graph[i].servers;
+      UNTIL s = NIL DO
+        graph[i].servers ‚Üê s.next; z.FREE[@s]; s ‚Üê graph[i].servers ENDLOOP;
+      ENDLOOP;
+    z.FREE[graph];
+    END;
+
+  GetNNet: PUBLIC PROCEDURE [
+    p: NetTopologyOps.Pair, pos: NetTopologyOps.Position]
+    RETURNS [net NetTopologyOps.Net] = {
+    RETURN[
+      WITH net: (IF pos = a THEN p.a ELSE p.b) SELECT FROM
+        net => net,
+        ENDCASE => ERROR]};
+
+  GetPNet: PUBLIC PROCEDURE [
+    p: NetTopologyOps.Pair, pos: NetTopologyOps.Position]
+    RETURNS [phone NetTopologyOps.Net] = {
+    RETURN[
+      WITH net: (IF pos = a THEN p.a ELSE p.b) SELECT FROM
+        phone => net,
+        ENDCASE => ERROR]};
+
+  GetPairType: PUBLIC PROCEDURE [p: NetTopologyOps.Pair]
+    RETURNS [type: NetTopologyOps.PairType] = {
+    RETURN[
+      WITH p.a SELECT FROM
+        phone => WITH p.b SELECT FROM phone => pp, ENDCASE => pn,
+        ENDCASE => WITH p.b SELECT FROM phone => np, ENDCASE => nn]};
+
+  GetRoutingInfo: PROCEDURE [
+    socket: Socket.ChannelHandle, net: System.NetworkNumber, hops: CARDINAL,
+    getNet: GiveMeANetProc, do: DoThisProc] =
+    BEGIN
+    count: CARDINAL ‚Üê 0;
+    sizeTuple: CARDINAL = SIZE[NSTypes.RoutingInfoTuple];
+    nets: ARRAY [0..NSTypes.maxRoutingTuplesPerPacket) OF System.NetworkNumber;
+    SendAndProcess: PROCEDURE =
+      BEGIN
+      b: NSBuffer.Buffer;
+      THROUGH [0..probes) DO
+        b ‚Üê Socket.GetSendBuffer[socket];
+        b.ns.packetType ‚Üê routingInformation;
+        b.ns.destination ‚Üê [
+          net, System.broadcastHostNumber,
+          NSConstants.routingInformationSocket];
+        b.ns.routingType ‚Üê routingInfoRequest;
+        Socket.SetPacketWords[
+          b, NSTypes.wordsPerRoutingHeader + count * sizeTuple];
+        FOR i: CARDINAL IN [0..count) DO
+          b.ns.routingTuple[i] ‚Üê [nets[i], Router.infinity] ENDLOOP;
+        Socket.PutPacket[socket, b];
+        DO
+          b ‚Üê Socket.GetPacket[socket ! Socket.TimeOut => EXIT];
+          IF b.ns.packetType = routingInformation
+            AND b.ns.routingType = routingInfoResponse THEN
+            do[b.ns.source, Tuples[b]];
+          Socket.ReturnBuffer[b];
+          ENDLOOP;
+        ENDLOOP;
+      count ‚Üê 0;
+      END;
+    Socket.SetWaitTime[socket, (IF hops < 3 THEN 3 ELSE hops) * 1000];
+    FOR about: System.NetworkNumber ‚Üê getNet[], getNet[] UNTIL about =
+      System.nullNetworkNumber DO
+      nets[count] ‚Üê about;
+      count ‚Üê SUCC[count];
+      IF count = NSTypes.maxRoutingTuplesPerPacket THEN SendAndProcess[];
+      ENDLOOP;
+    IF count # 0 THEN SendAndProcess[];
+    END;
+
+  GreaterThan: PROCEDURE [a, b: System.NetworkNumber] RETURNS [BOOLEAN] = {
+    RETURN[NetToLongCardinal[a] > NetToLongCardinal[b]]};
+
+  InducePhoneLines: PROCEDURE [g: LONG POINTER TO Graph]
+    RETURNS [graph: NetTopologyOps.Graph] =
+    BEGIN
+
+    AddAllPhoneLinesAndFreeOldGraph: PROCEDURE
+      RETURNS [lastLine: CARDINAL ‚Üê 0] =
+      BEGIN
+      CopyServers: PROCEDURE [from, to: CARDINAL] =
+        BEGIN
+	graph[to].servers ‚Üê NIL;
+	FOR s: Server ‚Üê graph[from].servers, s.next UNTIL s = NIL DO
+	  graph[to].servers ‚Üê z.NEW[ServerRecord ‚Üê [s.who, graph[to].servers]];
+	  ENDLOOP;
+	END;
+      i: CARDINAL ‚Üê 0;
+      UNTIL g.pairs = NIL DO
+        p: Pair ‚Üê g.pairs;
+        g.pairs ‚Üê p.next;
+        SELECT p.hops FROM
+          1 => {graph[i] ‚Üê [[net[p.a]], [net[p.b]], p.servers]; i ‚Üê i + 1};
+          2 =>
+	    IF NetToLongCardinal[p.a] < NetToLongCardinal[p.b] THEN
+	      BEGIN
+	      lastLine ‚Üê SUCC[lastLine];
+	      graph[i] ‚Üê [[net[p.a]], [phone[lastLine, 0]], NIL];
+	      graph[i + 1] ‚Üê [[phone[lastLine, 0]], [net[p.b]], NIL];
+	      UNTIL p.servers = NIL DO
+		s: Server ‚Üê p.servers;
+		p.servers ‚Üê s.next;
+		IF s.who.net = p.a THEN {
+		  s.next ‚Üê graph[i].servers; graph[i].servers ‚Üê s}
+		ELSE {s.next ‚Üê graph[i + 1].servers; graph[i + 1].servers ‚Üê s};
+		ENDLOOP;
+	      graph[i + 2] ‚Üê [graph[i].b, graph[i].a, NIL];
+	      CopyServers[i, i + 2];
+	      graph[i + 3] ‚Üê [graph[i + 1].b, graph[i + 1].a, NIL];
+	      CopyServers[i + 1, i + 3];
+	      i ‚Üê i + 4;
+	      END;
+          ENDCASE;
+        g.pairs ‚Üê p.next;
+        z.FREE[@p];
+        p ‚Üê g.pairs;
+        ENDLOOP;
+      Sort[];
+      END;
+
+    Compare: QuickSort.CompareProc =
+      BEGIN
+      N: TYPE = MACHINE DEPENDENT RECORD [one(0), two(3): NetTopologyOps.Net];
+      CompareType: TYPE = ARRAY [0..6) OF UNSPECIFIED;
+      Less: PROCEDURE [a, b: CompareType] RETURNS [BOOLEAN] = {
+        FOR i: CARDINAL IN [0..6) DO
+          SELECT a[i] FROM
+            < b[i] => RETURN[TRUE];
+            > b[i] => RETURN[FALSE]
+            ENDCASE;
+          ENDLOOP;
+        RETURN[FALSE]};
+      v1: CompareType ‚Üê LOOPHOLE[N[graph[one].a, graph[one].b]];
+      v2: CompareType ‚Üê LOOPHOLE[N[graph[two].a, graph[two].b]];
+      RETURN[
+        SELECT TRUE FROM
+          v1 = v2 => same,
+          Less[v1, v2] => smaller,
+          ENDCASE => bigger]
+      END;
+
+    CountEdges: PROCEDURE RETURNS [c: CARDINAL ‚Üê 0] = {
+      FOR p: Pair ‚Üê g.pairs, p.next UNTIL p = NIL DO c ‚Üê c + p.hops ENDLOOP};
+
+    MergeCommonLines: PROCEDURE [numberLines: CARDINAL] =
+      BEGIN
+      MinimumP: PROCEDURE [i: CARDINAL] RETURNS [min: CARDINAL] =
+        BEGIN
+        a: System.NetworkNumber = GetNNet[graph[i], a].who;
+        min ‚Üê renumberTable[GetPNet[graph[i], b].who];
+        FOR i: CARDINAL IN [i..graph.size) DO
+          IF GetPairType[graph[i]] # np THEN EXIT;
+          IF GetNNet[graph[i], a].who # a THEN EXIT;
+          min ‚Üê MIN[min, renumberTable[GetPNet[graph[i], b].who]];
+          ENDLOOP;
+        END;
+      NextNP: PROCEDURE [i: CARDINAL] RETURNS [first: CARDINAL] =
+        -- By now, the graph is sorted, so graph[0] is of type pn or nn
+        BEGIN
+        skip: System.NetworkNumber ‚Üê IF GetPairType[graph[i]] = np
+	  THEN GetNNet[graph[i], a].who ELSE System.nullNetworkNumber;
+        FOR first IN [i..graph.size) DO
+          IF GetPairType[graph[first]] = np
+	    AND GetNNet[graph[first], a].who # skip THEN RETURN[first];
+          REPEAT FINISHED => RETURN[graph.size];
+          ENDLOOP;
+        END;
+      RenameALines: PROCEDURE =
+        BEGIN
+        FOR i: CARDINAL IN [0..graph.size) DO
+          SELECT GetPairType[graph[i]] FROM
+            pp, pn =>
+              graph[i].a ‚Üê [phone[renumberTable[GetPNet[graph[i], a].who], 0]]
+            ENDCASE;
+          ENDLOOP;
+        END;
+      RenameBLines: PROCEDURE [i, value: CARDINAL] =
+        BEGIN
+        a: System.NetworkNumber = GetNNet[graph[i], a].who;
+        WHILE (i < graph.size)
+	  AND (GetPairType[graph[i]] = np) AND (GetNNet[graph[i], a].who = a) DO
+          old: CARDINAL ‚Üê renumberTable[GetPNet[graph[i], b].who];
+	  graph[i].b ‚Üê [phone[old, 0]];
+          IF old # value THEN
+	    BEGIN
+	    renamed ‚Üê TRUE;
+	    renumberTable[old] ‚Üê value;
+	    graph[i].b ‚Üê [phone[value, 0]];
+	    END;
+	  i ‚Üê SUCC[i];
+          ENDLOOP;
+        END;
+      RemoveDuplicateEdges: PROCEDURE =
+        BEGIN
+        insert, at: CARDINAL ‚Üê 0;
+        oldGraph: NetTopologyOps.Graph ‚Üê graph;
+        FOR at IN [1..oldGraph.size) DO
+          IF Compare[at - 1, at, NIL] # same THEN
+            oldGraph[insert ‚Üê SUCC[insert]] ‚Üê oldGraph[at];
+          ENDLOOP;
+        graph ‚Üê z.NEW[NetTopologyOps .GraphSequence[insert + 1]];
+        FOR i: CARDINAL IN [0..insert] DO graph[i] ‚Üê oldGraph[i] ENDLOOP;
+        z.FREE[@oldGraph];
+        END;
+      RTRecord: TYPE = RECORD [body: SEQUENCE size: CARDINAL OF CARDINAL];
+      renumberTable: LONG POINTER TO RTRecord ‚Üê z.NEW[
+        RTRecord [numberLines + 1]];
+      renamed: BOOLEAN ‚Üê FALSE;
+      index: CARDINAL;
+      FOR index IN [0..numberLines] DO renumberTable[index] ‚Üê index ENDLOOP;
+      FOR index ‚Üê NextNP[0], NextNP[index] UNTIL index = graph.size DO
+        RenameBLines[index, MinimumP[index]] ENDLOOP;
+      IF renamed THEN {RenameALines[]; Sort[]; RemoveDuplicateEdges[]};
+      z.FREE[@renumberTable];
+      END;
+
+    Sort: PROCEDURE =
+      BEGIN
+      Swap: QuickSort.SwapProc =
+        BEGIN
+        x: NetTopologyOps.Pair ‚Üê graph[one];
+        graph[one] ‚Üê graph[two];
+        graph[two] ‚Üê x;
+        END;
+      QuickSort.Sort[
+        min: 0, max: graph.size - 1, compare: Compare, swap: Swap, data: graph];
+      END;
+
+    graph ‚Üê z.NEW[NetTopologyOps .GraphSequence[CountEdges[]]];
+    MergeCommonLines[AddAllPhoneLinesAndFreeOldGraph[]];
+    END;
+
+  Init: PROCEDURE =
+    BEGIN
+    me ‚Üê Socket.AssignNetworkAddress[];
+    me.socket ‚Üê NSConstants.routingInformationSocket;
+    ignoreThese ‚Üê ProcessCmFile[];
+    END;
+
+  TwoWords: TYPE = MACHINE DEPENDENT RECORD [one, two: WORD];
+
+  LongCardinalToNet: PUBLIC PROCEDURE [x: LONG CARDINAL]
+    RETURNS [net: System.NetworkNumber] =
+    BEGIN
+    x2: TwoWords ‚Üê LOOPHOLE[x];
+    y2: TwoWords ‚Üê [x2.two, x2.one];
+    RETURN[LOOPHOLE[y2]];
+    END;
+
+  MyNet: PUBLIC PROCEDURE RETURNS [System.NetworkNumber] = {RETURN[me.net]};
+
+  NetToLongCardinal: PUBLIC PROCEDURE [net: System.NetworkNumber]
+    RETURNS [x: LONG CARDINAL] =
+    BEGIN
+    x2: TwoWords ‚Üê LOOPHOLE[net];
+    y2: TwoWords ‚Üê [x2.two, x2.one];
+    RETURN[LOOPHOLE[y2]];
+    END;
+
+  ProcessCmFile: PROCEDURE RETURNS [ignore: DummyNets] =
+    BEGIN
+    count: CARDINAL ‚Üê 0;
+    Net: TYPE = LONG POINTER TO NetRecord;
+    NetRecord: TYPE = RECORD [net: System.NetworkNumber, next: Net];
+    net: System.NetworkNumber;
+    first, this: Net ‚Üê NIL;
+    line: LONG STRING ‚Üê CmFile.UserDotCmLine["NetTopology"L, "Ignore"];
+    h: Token.Handle;
+    IF line = NIL THEN RETURN[NIL];
+    h ‚Üê Token.StringToHandle[line];
+    DO
+      net ‚Üê h.NetworkNumber[signalOnError: FALSE];
+      IF net = System.nullNetworkNumber THEN
+        IF h.break = Ascii.NUL THEN EXIT ELSE LOOP;
+      first ‚Üê z.NEW[NetRecord ‚Üê [net, first]];
+      count ‚Üê SUCC[count];
+      ENDLOOP;
+    ignore ‚Üê IF count = 0 THEN NIL ELSE z.NEW[DummyNetsSequence [count]];
+    count ‚Üê 0;
+    UNTIL first = NIL DO
+      this ‚Üê first;
+      first ‚Üê first.next;
+      ignore[count] ‚Üê this.net;
+      count ‚Üê SUCC[count];
+      z.FREE[@this];
+      ENDLOOP;
+    h ‚Üê h.FreeStringHandle[];
+    line ‚Üê CmFile.FreeString[line];
+    END;
+
+  TrimExtraEdges: PROCEDURE [
+    graph: LONG POINTER TO Graph, Out: Format.StringProc] =
+    BEGIN
+
+    Sort: PROCEDURE [graph: LONG POINTER TO Graph] =
+      BEGIN
+      Handle: TYPE = LONG POINTER TO Object;
+      Object: TYPE = RECORD [s: SEQUENCE size: INTEGER OF Pair];
+      Compare: QuickSort.CompareProc = {
+        RETURN[
+          SELECT TRUE FROM
+            h[one].a = h[two].a AND h[one].b = h[two].b => same,
+            GreaterThan[h[one].a, h[two].a]
+              OR (h[one].a = h[two].a AND GreaterThan[h[one].b, h[two].b]) =>
+              bigger,
+            ENDCASE => smaller]};
+      CountEdges: PROCEDURE RETURNS [c: CARDINAL] =
+        BEGIN
+        c ‚Üê 0;
+        FOR p: Pair ‚Üê graph.pairs, p.next UNTIL p = NIL DO c ‚Üê SUCC[c] ENDLOOP;
+        END;
+      Swap: QuickSort.SwapProc = {
+        x: Pair ‚Üê h[one]; h[one] ‚Üê h[two]; h[two] ‚Üê x};
+      h: Handle ‚Üê z.NEW[Object [CountEdges[]]];
+      index: INTEGER ‚Üê 0;
+      FOR p: Pair ‚Üê graph.pairs, p.next UNTIL p = NIL DO
+        h[index] ‚Üê p; index ‚Üê SUCC[index] ENDLOOP;
+      QuickSort.Sort[
+        min: 0, max: h.size - 1, compare: Compare, swap: Swap, data: h];
+      graph.pairs ‚Üê h[0];
+      FOR index IN [0..h.size - 1) DO h[index].next ‚Üê h[SUCC[index]] ENDLOOP;
+      h[h.size - 1].next ‚Üê NIL;
+      z.FREE[@h];
+      END;
+
+    Transitive: PROCEDURE [graph: Graph, a, b: System.NetworkNumber]
+      RETURNS [BOOLEAN] =
+      BEGIN
+      -- returns TRUE if there exists for some x the two edges (a, x) and (x, b)
+      -- Equivalently, if there exists for some x the edges (a, x) and (b, x)
+      pA, pB: Pair;
+      pA ‚Üê FirstEdge[graph, a];
+      pB ‚Üê FirstEdge[graph, b];
+      WHILE (pA # NIL AND pA.a = a) AND (pB # NIL AND pB.a = b) DO
+        SELECT TRUE FROM
+          pA.b = pB.b =>
+            IF pA.hops = 1 AND pB.hops = 1 THEN RETURN[TRUE]
+            ELSE {pA ‚Üê pA.next; pB ‚Üê pB.next};
+          GreaterThan[pA.b, pB.b] => pB ‚Üê pB.next;
+          ENDCASE => pA ‚Üê pA.next;
+        ENDLOOP;
+      RETURN[FALSE];
+      END;
+
+    TrimZeroHops: PROCEDURE =
+      BEGIN
+      p: LONG POINTER TO Pair ‚Üê @graph.pairs;
+      kill: Pair;
+      UNTIL p‚Üë = NIL DO
+        IF p‚Üë‚Üë.hops = 0 THEN {kill ‚Üê p‚Üë; p‚Üë ‚Üê p‚Üë‚Üë.next; z.FREE[@kill]}
+        ELSE p ‚Üê @(p‚Üë‚Üë.next);
+        ENDLOOP;
+      END;
+
+    Out["Adding reverse edges... "L];
+    AddReverseEdges[graph];
+    Out["sorting graph... "L];
+    Sort[graph];
+    Out["trimming extra edges... "L];
+    FOR p: Pair ‚Üê graph.pairs, p.next UNTIL p = NIL DO
+      IF p.hops = 2 AND Transitive[graph‚Üë, p.a, p.b] THEN p.hops ‚Üê 0 ENDLOOP;
+    TrimZeroHops[];
+    Format.CR[Out];
+    END;
+
+  Tuples: PROCEDURE [b: NSBuffer.Buffer] RETURNS [RoutingTuples] = INLINE {
+    RETURN[
+      DESCRIPTOR[
+        @b.ns.routingTuple,
+          (Socket.GetPacketBytes[b] - NSTypes.bytesPerRoutingHeader) /
+            (2 * SIZE[NSTypes.RoutingInfoTuple])]]};
+
+  Init[];
+
+
+  END...

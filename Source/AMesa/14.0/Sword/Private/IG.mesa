@@ -1,1 +1,11 @@
--- Copyright (C) 1986  by Xerox Corporation. All rights reserved. -- IG.mesaDIRECTORYIT, WorldVMOps;IG: DEFINITIONS = {  StackZeroAddress: PROC[h: IT.Handle] RETURNS[WorldVMOps.Address];  }..
+-- Copyright (C) 1986  by Xerox Corporation. All rights reserved. 
+-- IG.mesa
+
+DIRECTORY
+IT, WorldVMOps;
+
+IG: DEFINITIONS = {
+
+  StackZeroAddress: PROC[h: IT.Handle] RETURNS[WorldVMOps.Address];
+
+  }..

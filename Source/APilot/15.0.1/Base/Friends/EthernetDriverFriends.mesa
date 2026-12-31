@@ -1,1 +1,40 @@
--- Copyright (C) 1982  by Xerox Corporation. All rights reserved. -- EthernetDriverFriends.mesa, Garlick,  27-Jan-82 11:06:40EthernetDriverFriends: DEFINITIONS =  BEGIN--  TYPES EtherStatsInfo: TYPE = RECORD [    packetsRecv: LONG CARDINAL ¨ 0,    wordsRecv: LONG CARDINAL ¨ 0,    packetsMissed: LONG CARDINAL ¨ 0,    badRecvStatus: LONG CARDINAL ¨ 0,    okButDribble: LONG CARDINAL ¨ 0,    badCrc: LONG CARDINAL ¨ 0,    badAlignmentButOkCrc: LONG CARDINAL ¨ 0,    crcAndBadAlignment: LONG CARDINAL ¨ 0,    packetTooLong: LONG CARDINAL ¨ 0,    overrun: LONG CARDINAL ¨ 0,    idleInput: LONG CARDINAL ¨ 0,    packetsSent: LONG CARDINAL ¨ 0,    wordsSent: LONG CARDINAL ¨ 0,    badSendStatus: LONG CARDINAL ¨ 0,    tooManyCollisions: LONG CARDINAL ¨ 0,    lateCollisions: LONG CARDINAL ¨ 0,    underrun: LONG CARDINAL ¨ 0,    stuckOutput: LONG CARDINAL ¨ 0,    loadTable: ARRAY [0..16) OF LONG CARDINAL ¨ ALL[0]];-- PROCEDURESGetEthernetStats: PROCEDURE [physicalOrder: CARDINAL] RETURNS [info: EtherStatsInfo];GetEthernetOneStats: PROCEDURE [physicalOrder: CARDINAL] RETURNS [info: EtherStatsInfo];END.
+-- Copyright (C) 1982  by Xerox Corporation. All rights reserved. 
+-- EthernetDriverFriends.mesa, Garlick,  27-Jan-82 11:06:40
+
+EthernetDriverFriends: DEFINITIONS =
+  BEGIN
+
+--  TYPES
+
+ EtherStatsInfo: TYPE = RECORD [
+    packetsRecv: LONG CARDINAL ‚Üê 0,
+    wordsRecv: LONG CARDINAL ‚Üê 0,
+    packetsMissed: LONG CARDINAL ‚Üê 0,
+    badRecvStatus: LONG CARDINAL ‚Üê 0,
+    okButDribble: LONG CARDINAL ‚Üê 0,
+    badCrc: LONG CARDINAL ‚Üê 0,
+    badAlignmentButOkCrc: LONG CARDINAL ‚Üê 0,
+    crcAndBadAlignment: LONG CARDINAL ‚Üê 0,
+    packetTooLong: LONG CARDINAL ‚Üê 0,
+    overrun: LONG CARDINAL ‚Üê 0,
+    idleInput: LONG CARDINAL ‚Üê 0,
+
+    packetsSent: LONG CARDINAL ‚Üê 0,
+    wordsSent: LONG CARDINAL ‚Üê 0,
+    badSendStatus: LONG CARDINAL ‚Üê 0,
+    tooManyCollisions: LONG CARDINAL ‚Üê 0,
+    lateCollisions: LONG CARDINAL ‚Üê 0,
+    underrun: LONG CARDINAL ‚Üê 0,
+    stuckOutput: LONG CARDINAL ‚Üê 0,
+    loadTable: ARRAY [0..16) OF LONG CARDINAL ‚Üê ALL[0]];
+
+-- PROCEDURES
+
+GetEthernetStats: PROCEDURE [physicalOrder: CARDINAL] RETURNS [info: EtherStatsInfo];
+
+GetEthernetOneStats: PROCEDURE [physicalOrder: CARDINAL] RETURNS [info: EtherStatsInfo];
+
+
+END.
+
+

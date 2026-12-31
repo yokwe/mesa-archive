@@ -1,1 +1,21 @@
--- File: GateOpsExtras.mesa - last edit:-- AOF                  1-Mar-87 13:42:20-- Copyright (C) 1987 by Xerox Corporation. All rights reserved.DIRECTORY  NSTypes USING [maxIDPBytesPerPacket],  Stream USING [Handle];GateOpsExtras: DEFINITIONS =  BEGIN    AdjustStream: PROCEDURE[sH: Stream.Handle,    frame: NATURAL[64..1500] ¨ NSTypes.maxIDPBytesPerPacket,    checksums: BOOLEAN ¨ TRUE, allocation: NATURAL[1..13] ¨ 5];  END.LOG20-Jan-87 11:13:06  AOF  Created file.
+-- File: GateOpsExtras.mesa - last edit:
+-- AOF                  1-Mar-87 13:42:20
+
+-- Copyright (C) 1987 by Xerox Corporation. All rights reserved.
+
+DIRECTORY
+  NSTypes USING [maxIDPBytesPerPacket],
+  Stream USING [Handle];
+
+GateOpsExtras: DEFINITIONS =
+  BEGIN
+  
+  AdjustStream: PROCEDURE[sH: Stream.Handle,
+    frame: NATURAL[64..1500] ‚Üê NSTypes.maxIDPBytesPerPacket,
+    checksums: BOOLEAN ‚Üê TRUE, allocation: NATURAL[1..13] ‚Üê 5];
+
+  END.
+
+LOG
+
+20-Jan-87 11:13:06  AOF  Created file.
