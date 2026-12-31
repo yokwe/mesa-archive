@@ -1,1 +1,4 @@
-Compile MaintainWindowImpl MaintainCmdsAImpl MaintainCmdsBImplBinder Maintain
+Compile MaintainWindowImpl MaintainCmdsAImpl MaintainCmdsBImpl
+
+Binder Maintain
+

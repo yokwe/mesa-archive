@@ -1,1 +1,4 @@
-[shasta]Compiler CommandCentralImpl.mesaBinder CommandCentral.config/c-s
+[shasta]Compiler CommandCentralImpl.mesa
+
+Binder CommandCentral.config/c-s
+

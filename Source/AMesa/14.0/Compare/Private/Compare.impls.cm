@@ -1,1 +1,4 @@
-Compile CompareControl.mesa CompareImpl.mesa CompareWindow.mesaBinder Compare/cs
+Compile CompareControl.mesa CompareImpl.mesa CompareWindow.mesa
+
+Binder Compare/cs
+

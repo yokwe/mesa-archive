@@ -1,1 +1,11 @@
-// File: BuiltInTools.Impls.cm - last edit byCompiler ≠HeraldWindowsA.mesa HeraldWindowsB.mesa ProfileTool.mesa ≠Protect.mesa SearchPathControl.mesa SearchPathImpl.mesa ≠FileInterface.mesa FileSupport.mesa ≠DictionaryTool.mesa DictionaryImpl.mesaBinder [bcd: UnpackedBuiltInTools, symbols: BuiltInTools.symbols] ¨ BuiltInTools     Packager BuiltInTools[UnpackedBuiltInTools]/dm
+// File: BuiltInTools.Impls.cm - last edit by
+Compiler ‚Üë
+HeraldWindowsA.mesa HeraldWindowsB.mesa ProfileTool.mesa ‚Üë
+Protect.mesa SearchPathControl.mesa SearchPathImpl.mesa ‚Üë
+FileInterface.mesa FileSupport.mesa ‚Üë
+DictionaryTool.mesa DictionaryImpl.mesa
+
+Binder [bcd: UnpackedBuiltInTools, symbols: BuiltInTools.symbols] ‚Üê BuiltInTools
+     
+Packager BuiltInTools[UnpackedBuiltInTools]/dm
+

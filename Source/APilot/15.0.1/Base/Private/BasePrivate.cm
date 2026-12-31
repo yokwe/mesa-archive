@@ -1,1 +1,21 @@
-//BasePrivate.cm - AOF  22-Jun-87  9:01:15BringOver BasePrivate.df//Compile definitionsCompiler /-a-bejl-np-u CommFlags CommunicationInternal CommPriorities//Compile implementationsCompiler /-a-bejl-np-u Boss BufferMgr CommunicationControl DispatcherImpl EthernetDriver PilotCommUtil StatsHotStatistics Base.stats/o ­  Buffer BufferOps CommHeap CommUtil Driver EtherMAC EthernetDriverFriends Protocol1 Stats StatsOps SpecialCommunication s/c ­  CommFlags CommunicationInternal s/c ­  Boss BufferMgr CommunicationControl DispatcherImpl EthernetDriver PilotCommUtil StatsHot t/cSModel /a BasePrivate.dfVerifyDF BasePrivate.df
+//BasePrivate.cm - AOF  22-Jun-87  9:01:15
+
+BringOver BasePrivate.df
+
+//Compile definitions
+
+Compiler /-a-bejl-np-u CommFlags CommunicationInternal CommPriorities
+
+//Compile implementations
+
+Compiler /-a-bejl-np-u Boss BufferMgr CommunicationControl DispatcherImpl EthernetDriver PilotCommUtil StatsHot
+
+Statistics Base.stats/o â†‘
+  Buffer BufferOps CommHeap CommUtil Driver EtherMAC EthernetDriverFriends Protocol1 Stats StatsOps SpecialCommunication s/c â†‘
+  CommFlags CommunicationInternal s/c â†‘
+  Boss BufferMgr CommunicationControl DispatcherImpl EthernetDriver PilotCommUtil StatsHot t/c
+
+SModel /a BasePrivate.df
+
+VerifyDF BasePrivate.df
+

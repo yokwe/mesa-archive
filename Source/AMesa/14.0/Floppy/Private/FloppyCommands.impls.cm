@@ -1,1 +1,8 @@
-// FloppyCommands.Impls.cmCompiler AccessFloppyImpl.mesa FloppyStuff.mesaBinder [bcd: UnpackedFloppyCommands, symbols: FloppyCommands] ¨ FloppyCommands/csPackager FloppyCommands[UnpackedFloppyCommands]/m
+// FloppyCommands.Impls.cm
+Compiler AccessFloppyImpl.mesa FloppyStuff.mesa
+
+
+Binder [bcd: UnpackedFloppyCommands, symbols: FloppyCommands] ‚Üê FloppyCommands/cs
+
+Packager FloppyCommands[UnpackedFloppyCommands]/m
+

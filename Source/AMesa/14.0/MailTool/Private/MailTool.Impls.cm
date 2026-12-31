@@ -1,1 +1,23 @@
--- MailTool.Impls.cmCompile ­ MailUtilImpl ­ MailFileImplA ­ MailFileImplB ­ MailFileImplC ­ MailFileImplD ­ MailFilterImpl ­ MailReadImplA ­ MailReadImplB ­ MailReadImplC ­ MailReadImplD ­ MailReadImplE ­ MailPostImpl ­ AnswerImpl ­ MailParseImpl ­ MailTransfersA ­ MailTransfersB ­ StreamSourceImpl ­ MailSendToolImpl ­Bind SendTool MailTool/c
+-- MailTool.Impls.cm
+
+Compile â†‘
+ MailUtilImpl â†‘
+ MailFileImplA â†‘
+ MailFileImplB â†‘
+ MailFileImplC â†‘
+ MailFileImplD â†‘
+ MailFilterImpl â†‘
+ MailReadImplA â†‘
+ MailReadImplB â†‘
+ MailReadImplC â†‘
+ MailReadImplD â†‘
+ MailReadImplE â†‘
+ MailPostImpl â†‘
+ AnswerImpl â†‘
+ MailParseImpl â†‘
+ MailTransfersA â†‘
+ MailTransfersB â†‘
+ StreamSourceImpl â†‘
+ MailSendToolImpl â†‘
+
+Bind SendTool MailTool/c

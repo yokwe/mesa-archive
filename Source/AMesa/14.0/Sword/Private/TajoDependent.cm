@@ -1,1 +1,10 @@
--- TajoDependent.cm Compiler/-ej ^  ZoomSource/p DynamicCall/p ^  ZoomSources DynamicCallImpl DebugUsefulDefsImpl ITDisplay ITFlowSW ITLocalGlobal ITOutPack ITShowType ITStmtMap ITSymsCold ITWiskOperations ITDebugger ITFormSW ITInstall ITInstallB Binder/-e ^   TajoDependent
+-- TajoDependent.cm
+
+ Compiler/-ej ↑
+  ZoomSource/p DynamicCall/p ↑
+  ZoomSources DynamicCallImpl DebugUsefulDefsImpl ITDisplay ITFlowSW ITLocalGlobal ITOutPack ITShowType ITStmtMap ITSymsCold ITWiskOperations ITDebugger ITFormSW ITInstall ITInstallB
+
+ Binder/-e ↑
+   TajoDependent
+
+

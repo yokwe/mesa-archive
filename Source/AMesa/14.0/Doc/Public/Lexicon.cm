@@ -1,1 +1,5 @@
--- Lexicon.cmCompiler LexiconDefs/p Lexicon LexiconClientBind Lex
+-- Lexicon.cm
+
+Compiler LexiconDefs/p Lexicon LexiconClient
+
+Bind Lex

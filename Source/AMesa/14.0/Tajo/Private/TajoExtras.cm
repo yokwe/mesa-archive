@@ -1,1 +1,25 @@
-// TajoExtras.cm// PLK       14-Feb-83 12:32:57// DWR 	 8-Jul-85 14:30:12//If you are not going to package, copy code for testbedders.LibrarianToolCheckoutLibject.~  "recompilation"/r TajoExtras.df/sBringOver TajoExtrasCompile ≠  TextDisplaysA TextDisplaysB TextDisplaysC TextDisplaysD TextDisplaysE ≠  TextSinks TextSourcesA TextSourcesB ≠  BlockSources PieceSources ScratchSources ≠  Carets PutsA ≠Bind [bcd: UnpackedTajoExtras, symbols: TajoExtras] ¨ TajoExtras/s-cPackager TajoExtras[UnpackedTajoExtras]/mlSmodel /a TajoExtrasVerifyDF TajoExtrasSmodel /za TajoExtras
+// TajoExtras.cm
+// PLK       14-Feb-83 12:32:57
+// DWR 	 8-Jul-85 14:30:12
+//If you are not going to package, copy code for testbedders.
+
+LibrarianTool
+CheckoutLibject.~  "recompilation"/r TajoExtras.df/s
+
+BringOver TajoExtras
+
+Compile ‚Üë
+  TextDisplaysA TextDisplaysB TextDisplaysC TextDisplaysD TextDisplaysE ‚Üë
+  TextSinks TextSourcesA TextSourcesB ‚Üë
+  BlockSources PieceSources ScratchSources ‚Üë
+  Carets PutsA ‚Üë
+
+Bind [bcd: UnpackedTajoExtras, symbols: TajoExtras] ‚Üê TajoExtras/s-c
+
+Packager TajoExtras[UnpackedTajoExtras]/ml
+
+Smodel /a TajoExtras
+
+VerifyDF TajoExtras
+
+Smodel /za TajoExtras

@@ -1,1 +1,34 @@
-// Courier.cm - last edited by AOF  5-Jan-87 15:58:19//Access why/c "Rebuild" out/s Courier.dfBringOver CourierCompiler /-a-bej-np-u Courier CourierExtras ExpeditedCourier NSDataStream// Friends DefsCompiler /-a-bej-np-u CourierProtocol BulkDataTransfer CourierInternal// Private DefsCompiler /-a-bej-np-u CourierOps StreamCouple PacketTimer BulkData XStreamOps// ImplsCompiler /-a-bejl-np-u CourierImplC CourierImplF CourierImplM CourierImplS CourierImplU CourierImplN PacketTimerImpl ExpeditedCourierImpl NSDataStreamImpl StreamCoupleImpl XStreamImplBinder [symbols: CourierConfig, bcd: UnpackedCourier] ¨ CourierConfig/sPackager CourierConfig[UnpackedCourier]/mStatistics Courier.stats/o ≠  Courier CourierExtras ExpeditedCourier NetworkBinding NSDataStream XStream s/c ≠  CourierProtocol BulkDataTransfer CourierInternal s/c ≠  CourierOps StreamCouple PacketTimer BulkData XStreamOps s/c ≠  CourierImplC CourierImplF CourierImplM CourierImplS CourierImplU ≠  CourierImplN PacketTimerImpl ExpeditedCourierImpl ≠  NSDataStreamImpl StreamCoupleImpl XStreamImpl ≠  NetworkBindingClient NetworkBindingServer t/cSModel /a CourierVerifyDF Courier
+// Courier.cm - last edited by AOF  5-Jan-87 15:58:19
+
+//Access why/c "Rebuild" out/s Courier.df
+
+BringOver Courier
+
+Compiler /-a-bej-np-u Courier CourierExtras ExpeditedCourier NSDataStream
+
+// Friends Defs
+Compiler /-a-bej-np-u CourierProtocol BulkDataTransfer CourierInternal
+
+// Private Defs
+Compiler /-a-bej-np-u CourierOps StreamCouple PacketTimer BulkData XStreamOps
+
+// Impls
+Compiler /-a-bejl-np-u CourierImplC CourierImplF CourierImplM CourierImplS CourierImplU CourierImplN PacketTimerImpl ExpeditedCourierImpl NSDataStreamImpl StreamCoupleImpl XStreamImpl
+
+
+Binder [symbols: CourierConfig, bcd: UnpackedCourier] ‚Üê CourierConfig/s
+
+Packager CourierConfig[UnpackedCourier]/m
+
+Statistics Courier.stats/o ‚Üë
+  Courier CourierExtras ExpeditedCourier NetworkBinding NSDataStream XStream s/c ‚Üë
+  CourierProtocol BulkDataTransfer CourierInternal s/c ‚Üë
+  CourierOps StreamCouple PacketTimer BulkData XStreamOps s/c ‚Üë
+  CourierImplC CourierImplF CourierImplM CourierImplS CourierImplU ‚Üë
+  CourierImplN PacketTimerImpl ExpeditedCourierImpl ‚Üë
+  NSDataStreamImpl StreamCoupleImpl XStreamImpl ‚Üë
+  NetworkBindingClient NetworkBindingServer t/c
+
+SModel /a Courier
+
+VerifyDF Courier

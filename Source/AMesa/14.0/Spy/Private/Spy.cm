@@ -1,1 +1,16 @@
-// Spy.cmLibrarianToolCheckoutLibject.~  "rebuilding Perf"/r Perf.df/sBringover SpyCompile ^  SpyOps/p SpyTool SpyInterface SpySymsBinder Spy/csSmodel SpyVerifyDF SpySmodel /z Spy
+// Spy.cm
+
+LibrarianTool
+CheckoutLibject.~  "rebuilding Perf"/r Perf.df/s
+Bringover Spy
+
+Compile ↑
+  SpyOps/p SpyTool SpyInterface SpySyms
+
+Binder Spy/cs
+
+Smodel Spy
+
+VerifyDF Spy
+
+Smodel /z Spy
